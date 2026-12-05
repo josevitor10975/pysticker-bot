@@ -23,6 +23,10 @@ Envie o comando na legenda da imagem/vídeo ou responda diretamente à mensagem 
 
 **Observação:** o áudio não é incorporado à figurinha. A WhatsApp Cloud API envia o sticker visual e o áudio como mensagens separadas.
 
+## Feedback de processamento
+
+Ao executar um comando de criação, o bot envia mensagens de recebimento e início do processamento. Ao final, informa se a figurinha foi enviada ou se ocorreu uma falha. Erros internos são registrados no log e não são expostos nas mensagens ao usuário. O aviso de sucesso só é enviado depois que a API confirma o envio da figurinha (e do áudio, quando aplicável).
+
 ## Requisitos
 
 - Python 3.12+
@@ -84,6 +88,7 @@ tests/
 
 - A associação entre uma resposta e a mídia original usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook ainda processa a mídia durante a requisição. Em produção, mover o processamento para uma fila/worker.
+- As mensagens de progresso são enviadas durante o processamento síncrono; elas não representam uma fila ou execução em segundo plano.
 - Arquivos em `storage/` precisam de política de expiração e limpeza automática.
 - Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
