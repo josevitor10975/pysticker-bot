@@ -27,7 +27,7 @@ def process_media(source: Path, media_type: str, *, silent: bool = False,
 
     if media_type == "video":
         if clean:
-            raise ValueError(".make clean só funciona com imagens.")
+            raise ValueError(".make clean funciona somente com imagens.")
         sticker = create_animated_sticker(
             source, max_seconds=settings.max_video_seconds
         )
