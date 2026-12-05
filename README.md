@@ -1,40 +1,55 @@
 # PySticker Bot
 
-MVP em Python para receber imagens e áudios pelo WhatsApp, gerar stickers WebP e devolver mídia ao usuário.
+Bot de WhatsApp em Python para transformar imagens e vídeos em figurinhas WebP. Quando um vídeo contém áudio, o bot pode enviar a faixa de áudio separadamente.
 
-## Estado do MVP
+## Comandos
 
-- [x] Webhook FastAPI (verificação GET e recebimento POST)
-- [x] Download de mídia pela WhatsApp Cloud API
-- [x] Conversão de imagem para WebP 512x512, limite de 100 KB
-- [x] Remoção opcional de fundo via legenda `sem fundo`
-- [x] Normalização de áudio para OGG/Opus mono, até 10 segundos
-- [x] Envio de figurinha estática e áudio separado
-- [ ] Figurinhas animadas
-- [ ] Associação de áudio à figurinha via API de terceiros
-- [ ] Persistência de sessões e fila de processamento
-- [ ] Limpeza automática de arquivos temporários
+Envie o comando na legenda da imagem/vídeo ou responda diretamente à mensagem de mídia:
+
+- `.make` — cria a figurinha; em vídeos, envia o áudio automaticamente quando existir.
+- `.make silent` — cria a figurinha sem enviar o áudio do vídeo.
+- `.make sound` — solicita explicitamente o envio do áudio do vídeo.
+- `.make clean` — tenta remover o fundo antes de criar uma figurinha de imagem.
+- `.help` — mostra a ajuda.
+
+## Processamento
+
+| Entrada | Processamento | Saída |
+|---|---|---|
+| Imagem | Pillow, redimensionamento e compressão | WebP estático 512×512, até 100 KB |
+| Vídeo | FFmpeg, até 6 segundos e 15 FPS | WebP animado 512×512, até 500 KB |
+| Áudio de vídeo | FFmpeg, extração e normalização Opus | OGG/Opus mono enviado separadamente |
+| Remoção de fundo | rembg (opcional) | Imagem com transparência |
+
+**Observação:** o áudio não é incorporado à figurinha. A WhatsApp Cloud API envia o sticker visual e o áudio como mensagens separadas.
 
 ## Requisitos
 
 - Python 3.12+
-- FFmpeg instalado e disponível no PATH
-- Conta Meta Developer, app com WhatsApp Cloud API e número de teste/produção
-- URL HTTPS pública para o webhook (ngrok serve para desenvolvimento)
+- FFmpeg e FFprobe instalados e disponíveis no PATH
+- Aplicativo Meta Developer com WhatsApp Cloud API configurada
+- URL HTTPS pública para o webhook (ngrok pode ser usado em desenvolvimento)
 
 ## Instalação (Windows PowerShell)
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Preencha `.env` com o token temporário/permanente, Phone Number ID, Verify Token e App Secret da Meta.
+Configure no `.env` as credenciais da Meta:
 
-## Executar localmente
+- `WHATSAPP_TOKEN`
+- `WHATSAPP_PHONE_NUMBER_ID`
+- `WHATSAPP_VERIFY_TOKEN`
+- `WHATSAPP_APP_SECRET`
+- `ENABLE_BACKGROUND_REMOVAL`
+- `MAX_VIDEO_SECONDS`
+
+## Executar
 
 ```powershell
 uvicorn app.main:app --reload --port 8000
@@ -42,24 +57,36 @@ uvicorn app.main:app --reload --port 8000
 
 Configure a URL de callback da Meta como `https://SEU-DOMINIO/webhook` e use o mesmo `WHATSAPP_VERIFY_TOKEN` no painel.
 
-## Comportamento
-
-1. Envie `oi` para receber instruções.
-2. Envie uma imagem para gerar e receber uma figurinha.
-3. Envie uma imagem com a legenda `sem fundo` para tentar remover o fundo antes da conversão.
-4. Envie um áudio para receber uma versão normalizada separadamente.
-
 ## Testes
 
 ```powershell
 pytest -q
 ```
 
+## Estrutura
+
+```
+app/
+├── api/whatsapp_webhook.py
+├── commands/parser.py
+├── integrations/whatsapp.py
+├── services/
+│   ├── audio_processor.py
+│   ├── background_remover.py
+│   ├── image_processor.py
+│   ├── media_pipeline.py
+│   └── video_processor.py
+└── utils/storage.py
+tests/
+```
+
 ## Limitações e segurança
 
-- A integração com stickers sonoros não está disponível na API pública de stickers de terceiros no momento. O MVP envia o sticker visual e o áudio separadamente.
-- Este starter não implementa fila. Em produção, mova o processamento para um worker e responda ao webhook rapidamente.
-- Configure `WHATSAPP_APP_SECRET` para validar a assinatura dos webhooks. A validação é permissiva apenas quando a variável está vazia, para facilitar o primeiro teste local; não deixe vazia em produção.
-- Aplique limites de tamanho, autenticação, rate limiting e política de retenção antes de expor publicamente.
-- Os arquivos recebidos ficam em `storage/`; implemente expiração/limpeza antes de operar com usuários reais.
-- Não publique seu `.env` nem compartilhe tokens.
+- A associação entre uma resposta e a mídia original usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
+- O webhook ainda processa a mídia durante a requisição. Em produção, mover o processamento para uma fila/worker.
+- Arquivos em `storage/` precisam de política de expiração e limpeza automática.
+- Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
+- Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
+- `.make clean` depende do pacote `rembg` e pode exigir recursos adicionais na primeira execução.
+
+Não publique seu `.env` nem compartilhe tokens de acesso.
