@@ -1,18 +1,28 @@
 import hashlib
 import hmac
 import logging
+import time
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
+
+from app.commands.parser import (
+    CommandParseError, HELP_TEXT, MakeCommand, parse_command,
+)
 from app.config import settings
-from app.services.image_processor import create_sticker
-from app.services.audio_processor import normalize_audio
-from app.services.background_remover import remove_background
 from app.integrations.whatsapp import WhatsAppClient
+from app.services.media_pipeline import process_media
 from app.utils.storage import ensure_storage, safe_path
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 ensure_storage()
+
+# Prototype cache for media replies. Use Redis/database in multi-worker deployments.
+PENDING_MEDIA: dict[str, tuple[str, str, Path, float]] = {}
+PENDING_TTL_SECONDS = 10 * 60
+
 
 def _valid_signature(raw_body: bytes, signature: str) -> bool:
     if not settings.whatsapp_app_secret:
@@ -22,13 +32,40 @@ def _valid_signature(raw_body: bytes, signature: str) -> bool:
     ).hexdigest()
     return hmac.compare_digest(expected, signature or "")
 
+
+def _remember_media(message_id: str, sender: str, media_type: str, path: Path) -> None:
+    now = time.monotonic()
+    expired = [
+        key for key, value in PENDING_MEDIA.items()
+        if now - value[3] > PENDING_TTL_SECONDS
+    ]
+    for key in expired:
+        PENDING_MEDIA.pop(key, None)
+    PENDING_MEDIA[message_id] = (sender, media_type, path, now)
+
+
+async def _run_command(client: WhatsAppClient, sender: str, media_type: str,
+                       path: Path, command: MakeCommand) -> None:
+    result = process_media(
+        path, media_type,
+        silent=command.silent,
+        clean=command.remove_background,
+    )
+    await client.send_sticker(sender, result.sticker_path)
+    if result.audio_path:
+        await client.send_audio(sender, result.audio_path)
+
+
 @router.get("/webhook")
 async def verify_webhook(request: Request):
     params = request.query_params
-    if (params.get("hub.mode") == "subscribe"
-        and params.get("hub.verify_token") == settings.whatsapp_verify_token):
+    if (
+        params.get("hub.mode") == "subscribe"
+        and params.get("hub.verify_token") == settings.whatsapp_verify_token
+    ):
         return PlainTextResponse(params.get("hub.challenge", ""))
     raise HTTPException(status_code=403, detail="Webhook verification failed")
+
 
 @router.post("/webhook")
 async def receive_webhook(request: Request):
@@ -36,60 +73,88 @@ async def receive_webhook(request: Request):
     if not _valid_signature(raw, request.headers.get("X-Hub-Signature-256", "")):
         raise HTTPException(status_code=401, detail="Invalid signature")
 
-    payload = await request.json()
-    # Acknowledge quickly; for a production deployment, enqueue media jobs.
     try:
-        for entry in payload.get("entry", []):
-            for change in entry.get("changes", []):
-                value = change.get("value", {})
-                for message in value.get("messages", []):
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON") from exc
+
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            value = change.get("value", {})
+            for message in value.get("messages", []):
+                try:
                     await _handle_message(message)
-    except Exception:
-        logger.exception("Could not process WhatsApp webhook event")
+                except Exception:
+                    logger.exception("Could not process WhatsApp message")
     return {"status": "received"}
+
 
 async def _handle_message(message: dict):
     sender = message.get("from")
     if not sender:
         return
     client = WhatsAppClient()
+    message_type = message.get("type")
 
-    if message.get("type") == "text":
-        text = message.get("text", {}).get("body", "").strip().lower()
-        if text in {"/start", "oi", "olá", "ola", "ajuda", "/help"}:
-            await client.send_text(sender,
-                "Envie uma imagem para criar uma figurinha. "
-                "Envie a legenda 'sem fundo' para tentar remover o fundo. "
-                "Áudio pode ser enviado separadamente e será normalizado.")
-        else:
-            await client.send_text(sender, "Envie uma imagem para criar sua figurinha.")
+    if message_type == "text":
+        body = message.get("text", {}).get("body", "")
+        try:
+            command = parse_command(body)
+        except CommandParseError as exc:
+            await client.send_text(sender, str(exc))
+            return
+        if command == "help":
+            await client.send_text(sender, HELP_TEXT)
+            return
+        if not isinstance(command, MakeCommand):
+            await client.send_text(sender, "Use .help para ver os comandos disponíveis.")
+            return
+
+        context_id = message.get("context", {}).get("id")
+        cached = PENDING_MEDIA.get(context_id) if context_id else None
+        if not cached:
+            await client.send_text(
+                sender,
+                "Não encontrei a mídia respondida. Envie uma imagem ou vídeo e use o comando na legenda, ou responda à mídia em até 10 minutos.",
+            )
+            return
+        cached_sender, media_type, path, created_at = cached
+        if cached_sender != sender or time.monotonic() - created_at > PENDING_TTL_SECONDS or not path.exists():
+            PENDING_MEDIA.pop(context_id, None)
+            await client.send_text(sender, "Essa mídia expirou. Envie-a novamente.")
+            return
+        await _run_command(client, sender, media_type, path, command)
         return
 
-    if message.get("type") == "image":
-        media_id = message["image"]["id"]
-        source = await client.download_media(media_id)
-        input_path = safe_path("uploads", f"{media_id}.bin")
-        input_path.write_bytes(source)
-
-        caption = message["image"].get("caption", "").lower()
-        processed_path = input_path
-        if "sem fundo" in caption and settings.enable_background_removal:
-            processed_path = remove_background(input_path)
-
-        sticker_path = create_sticker(processed_path)
-        await client.send_sticker(sender, sticker_path)
+    if message_type not in {"image", "video"}:
+        await client.send_text(sender, "Formato não suportado. Envie uma imagem ou vídeo.")
         return
 
-    if message.get("type") == "audio":
-        media_id = message["audio"]["id"]
-        source = await client.download_media(media_id)
-        input_path = safe_path("uploads", f"{media_id}.audio")
-        input_path.write_bytes(source)
-        output_path = normalize_audio(input_path)
-        await client.send_audio(sender, output_path)
-        await client.send_text(sender,
-            "Áudio processado. A associação de áudio à figurinha ainda não está "
-            "disponível pela API pública de stickers de terceiros.")
+    media = message.get(message_type, {})
+    media_id = media.get("id")
+    if not media_id:
+        return
+    source = await client.download_media(media_id)
+    if len(source) > settings.max_upload_mb * 1024 * 1024:
+        await client.send_text(sender, f"Arquivo excede o limite de {settings.max_upload_mb} MB.")
         return
 
-    await client.send_text(sender, "Formato ainda não suportado. Envie uma imagem ou áudio.")
+    input_path = safe_path("uploads", f"{media_id}.bin")
+    input_path.write_bytes(source)
+    _remember_media(message.get("id", media_id), sender, message_type, input_path)
+
+    caption = media.get("caption", "")
+    try:
+        command = parse_command(caption)
+    except CommandParseError as exc:
+        await client.send_text(sender, str(exc))
+        return
+    if command == "help":
+        await client.send_text(sender, HELP_TEXT)
+    elif isinstance(command, MakeCommand):
+        await _run_command(client, sender, message_type, input_path, command)
+    else:
+        await client.send_text(
+            sender,
+            "Mídia recebida. Responda a esta mensagem com .make, .make silent, .make sound ou .make clean (somente imagem).",
+        )
