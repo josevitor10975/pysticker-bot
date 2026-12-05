@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     enable_background_removal: bool = True
     max_upload_mb: int = 15
     max_video_seconds: int = 6
+    redis_url: str = "redis://localhost:6379/0"
+    celery_result_backend: str = "redis://localhost:6379/1"
 
     model_config = SettingsConfigDict(
         env_file=".env",
