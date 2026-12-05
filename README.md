@@ -27,9 +27,47 @@ Envie o comando na legenda da imagem/vídeo ou responda diretamente à mensagem 
 
 Ao executar um comando de criação, o bot envia mensagens de recebimento e início do processamento. Ao final, informa se a figurinha foi enviada ou se ocorreu uma falha. Erros internos são registrados no log e não são expostos nas mensagens ao usuário. O aviso de sucesso só é enviado depois que a API confirma o envio da figurinha (e do áudio, quando aplicável).
 
+## Infraestrutura assíncrona (Etapa 2)
+
+A aplicação agora inclui a configuração-base do Celery com Redis:
+
+- Redis é o broker das tarefas.
+- Redis DB 1 é o backend de resultados por padrão.
+- A aplicação Celery fica em `app/celery_app.py`.
+- Configurações podem ser sobrescritas por `REDIS_URL` e `CELERY_RESULT_BACKEND`.
+- O Redis local pode ser iniciado pelo Docker Compose.
+
+### Iniciar Redis local
+
+```powershell
+docker compose up -d redis
+docker compose ps
+```
+
+A configuração usa Redis 7 com persistência AOF e volume Docker nomeado.
+
+### Instalar dependências
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Iniciar o worker
+
+Com Redis em execução e o ambiente virtual ativado:
+
+```powershell
+celery -A app.celery_app:celery_app worker --loglevel=INFO --pool=solo
+```
+
+O parâmetro `--pool=solo` é adequado para desenvolvimento local no Windows. Em ambientes Linux de produção, use o pool padrão prefork, após dimensionar a concorrência conforme CPU e memória disponíveis.
+
+**Escopo desta parte:** esta entrega configura Redis e Celery, mas ainda não move o processamento do webhook para tarefas. O worker inicia e aguarda tarefas; nenhuma tarefa de mídia foi registrada nesta etapa. O webhook permanece síncrono até as próximas partes da Etapa 2.
+
 ## Requisitos
 
 - Python 3.12+
+- Docker Desktop (para executar Redis localmente) ou uma instância Redis acessível
 - FFmpeg e FFprobe instalados e disponíveis no PATH
 - Aplicativo Meta Developer com WhatsApp Cloud API configurada
 - URL HTTPS pública para o webhook (ngrok pode ser usado em desenvolvimento)
@@ -44,7 +82,7 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Configure no `.env` as credenciais da Meta:
+Configure no `.env` as credenciais da Meta e, se necessário, os endereços Redis:
 
 - `WHATSAPP_TOKEN`
 - `WHATSAPP_PHONE_NUMBER_ID`
@@ -52,8 +90,10 @@ Configure no `.env` as credenciais da Meta:
 - `WHATSAPP_APP_SECRET`
 - `ENABLE_BACKGROUND_REMOVAL`
 - `MAX_VIDEO_SECONDS`
+- `REDIS_URL` (padrão: `redis://localhost:6379/0`)
+- `CELERY_RESULT_BACKEND` (padrão: `redis://localhost:6379/1`)
 
-## Executar
+## Executar a API
 
 ```powershell
 uvicorn app.main:app --reload --port 8000
@@ -72,7 +112,9 @@ pytest -q
 ```
 app/
 ├── api/whatsapp_webhook.py
+├── celery_app.py
 ├── commands/parser.py
+├── config.py
 ├── integrations/whatsapp.py
 ├── services/
 │   ├── audio_processor.py
@@ -81,14 +123,15 @@ app/
 │   ├── media_pipeline.py
 │   └── video_processor.py
 └── utils/storage.py
+docker-compose.yml
 tests/
 ```
 
 ## Limitações e segurança
 
 - A associação entre uma resposta e a mídia original usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
-- O webhook ainda processa a mídia durante a requisição. Em produção, mover o processamento para uma fila/worker.
-- As mensagens de progresso são enviadas durante o processamento síncrono; elas não representam uma fila ou execução em segundo plano.
+- O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada para as próximas partes da Etapa 2.
+- O worker Celery ainda não possui tarefas de negócio registradas nesta etapa.
 - Arquivos em `storage/` precisam de política de expiração e limpeza automática.
 - Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
