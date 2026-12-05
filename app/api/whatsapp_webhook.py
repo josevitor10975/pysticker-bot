@@ -23,6 +23,13 @@ ensure_storage()
 PENDING_MEDIA: dict[str, tuple[str, str, Path, float]] = {}
 PENDING_TTL_SECONDS = 10 * 60
 
+FEEDBACK_MESSAGES = {
+    "received": "Mídia recebida. Vou preparar sua figurinha.",
+    "processing": "Processando sua mídia. Isso pode levar alguns instantes.",
+    "completed": "Figurinha criada e enviada com sucesso.",
+    "failed": "Não foi possível processar sua mídia. Verifique o arquivo e tente novamente.",
+}
+
 
 def _valid_signature(raw_body: bytes, signature: str) -> bool:
     if not settings.whatsapp_app_secret:
@@ -44,16 +51,33 @@ def _remember_media(message_id: str, sender: str, media_type: str, path: Path) -
     PENDING_MEDIA[message_id] = (sender, media_type, path, now)
 
 
+async def _notify(client: WhatsAppClient, sender: str, status: str) -> None:
+    """Send user-facing progress without allowing a notification error to stop processing."""
+    try:
+        await client.send_text(sender, FEEDBACK_MESSAGES[status])
+    except Exception:
+        logger.exception("Could not send processing feedback: %s", status)
+
+
 async def _run_command(client: WhatsAppClient, sender: str, media_type: str,
                        path: Path, command: MakeCommand) -> None:
-    result = process_media(
-        path, media_type,
-        silent=command.silent,
-        clean=command.remove_background,
-    )
-    await client.send_sticker(sender, result.sticker_path)
-    if result.audio_path:
-        await client.send_audio(sender, result.audio_path)
+    await _notify(client, sender, "received")
+    await _notify(client, sender, "processing")
+    try:
+        result = process_media(
+            path, media_type,
+            silent=command.silent,
+            clean=command.remove_background,
+        )
+        await client.send_sticker(sender, result.sticker_path)
+        if result.audio_path:
+            await client.send_audio(sender, result.audio_path)
+    except Exception:
+        logger.exception("Could not create or send sticker")
+        await _notify(client, sender, "failed")
+        return
+
+    await _notify(client, sender, "completed")
 
 
 @router.get("/webhook")
