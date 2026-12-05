@@ -29,22 +29,25 @@ Ao executar um comando de criação, o bot envia mensagens de recebimento e iní
 
 ## Infraestrutura assíncrona (Etapa 2)
 
-A aplicação agora inclui a configuração-base do Celery com Redis:
+A aplicação inclui a configuração-base do Celery com Redis:
 
-- Redis é o broker das tarefas.
-- Redis DB 1 é o backend de resultados por padrão.
+- Redis Cloud é utilizado como broker das tarefas.
+- O mesmo endereço Redis é utilizado como backend de resultados por padrão.
+- Um backend diferente pode ser definido por `CELERY_RESULT_BACKEND`.
 - A aplicação Celery fica em `app/celery_app.py`.
-- Configurações podem ser sobrescritas por `REDIS_URL` e `CELERY_RESULT_BACKEND`.
-- O Redis local pode ser iniciado pelo Docker Compose.
+- As configurações são carregadas de variáveis de ambiente pelo `app/config.py`.
 
-### Iniciar Redis local
+### Configurar Redis Cloud
 
-```powershell
-docker compose up -d redis
-docker compose ps
+Crie uma instância Redis no Redis Cloud e copie a URL de conexão disponibilizada pelo painel. Configure o valor no arquivo local `.env`, mantendo o esquema (`redis://` ou `rediss://`) informado pelo provedor.
+
+Exemplo de formato:
+
+```env
+REDIS_URL=redis://default:SUA_SENHA@SEU_ENDPOINT:SUA_PORTA/0
 ```
 
-A configuração usa Redis 7 com persistência AOF e volume Docker nomeado.
+Não substitua o valor por uma URL literal no código-fonte e nunca publique o arquivo `.env`. O arquivo `.env.example` contém apenas placeholders.
 
 ### Instalar dependências
 
@@ -54,7 +57,7 @@ pip install -r requirements.txt
 
 ### Iniciar o worker
 
-Com Redis em execução e o ambiente virtual ativado:
+Com a conexão Redis configurada e o ambiente virtual ativado:
 
 ```powershell
 celery -A app.celery_app:celery_app worker --loglevel=INFO --pool=solo
@@ -67,7 +70,7 @@ O parâmetro `--pool=solo` é adequado para desenvolvimento local no Windows. Em
 ## Requisitos
 
 - Python 3.12+
-- Docker Desktop (para executar Redis localmente) ou uma instância Redis acessível
+- Uma instância Redis acessível (Redis Cloud recomendado para este projeto)
 - FFmpeg e FFprobe instalados e disponíveis no PATH
 - Aplicativo Meta Developer com WhatsApp Cloud API configurada
 - URL HTTPS pública para o webhook (ngrok pode ser usado em desenvolvimento)
@@ -82,7 +85,7 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Configure no `.env` as credenciais da Meta e, se necessário, os endereços Redis:
+Configure no `.env` as credenciais da Meta e a URL do Redis:
 
 - `WHATSAPP_TOKEN`
 - `WHATSAPP_PHONE_NUMBER_ID`
@@ -90,8 +93,8 @@ Configure no `.env` as credenciais da Meta e, se necessário, os endereços Redi
 - `WHATSAPP_APP_SECRET`
 - `ENABLE_BACKGROUND_REMOVAL`
 - `MAX_VIDEO_SECONDS`
-- `REDIS_URL` (padrão: `redis://localhost:6379/0`)
-- `CELERY_RESULT_BACKEND` (padrão: `redis://localhost:6379/1`)
+- `REDIS_URL`
+- `CELERY_RESULT_BACKEND` (opcional; por padrão utiliza `REDIS_URL`)
 
 ## Executar a API
 
@@ -123,7 +126,6 @@ app/
 │   ├── media_pipeline.py
 │   └── video_processor.py
 └── utils/storage.py
-docker-compose.yml
 tests/
 ```
 
