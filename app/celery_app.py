@@ -6,7 +6,7 @@ from app.config import settings
 celery_app = Celery(
     "pysticker",
     broker=settings.redis_url,
-    backend=settings.celery_result_backend,
+    backend=settings.celery_result_backend or settings.redis_url,
 )
 
 celery_app.conf.update(
@@ -20,4 +20,3 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
 )
-
