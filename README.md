@@ -81,7 +81,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Adicionar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` às configurações da aplicação.
 - [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
 - [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.
-- [ ] Executar `pytest -q` e validar as configurações no ambiente local.
+- [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
 - [ ] Confirmar a configuração da URL e de uma chave secreta válida e recém-gerada em todos os ambientes de execução.
 
 **Implementação do Storage:**
