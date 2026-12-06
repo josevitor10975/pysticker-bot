@@ -13,6 +13,7 @@ class FakeBucket:
         self.remove_calls = []
 
     def upload(self, **kwargs):
+        kwargs["file_bytes"] = kwargs["file"].read()
         self.upload_calls.append(kwargs)
         return {"path": kwargs["path"]}
 
@@ -55,7 +56,7 @@ def test_upload_file_uses_private_bucket_and_detected_content_type(tmp_path, mon
     assert client.bucket_name == "pysticker-media"
     call = client.bucket.upload_calls[0]
     assert call["path"] == "incoming/sample.png"
-    assert call["file"].read() == b"png-data"
+    assert call["file_bytes"] == b"png-data"
     assert call["file_options"]["content-type"] == "image/png"
 
 
