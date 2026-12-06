@@ -86,10 +86,12 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 
 **Implementação do Storage:**
 
-- [ ] Implementar um serviço Python para upload, download e exclusão de objetos.
-- [ ] Validar upload, download e exclusão com testes automatizados.
+- [x] Implementar `app/utils/storage.py` com o SDK oficial `supabase` para upload, download e exclusão no bucket privado.
+- [x] Criar testes automatizados com cliente simulado para as operações e validação dos caminhos.
+- [ ] Executar os testes automatizados no ambiente local e registrar o resultado.
+- [ ] Validar upload, download e exclusão reais no projeto Supabase.
 
-**Nota sobre as credenciais:**** os campos de configuração e os testes já foram adicionados, mas a etapa de credenciais só será considerada concluída após validar a URL correta e uma chave secreta válida, recém-gerada, no ambiente local e em todos os serviços de execução. Como uma chave secreta foi compartilhada anteriormente nesta conversa, ela deve ser revogada e substituída antes dessa validação. Os valores reais nunca devem ser versionados.
+**Nota sobre as credenciais:** os campos de configuração e os testes já foram adicionados, mas a etapa de credenciais só será considerada concluída após validar a URL correta e uma chave secreta válida, recém-gerada, no ambiente local e em todos os serviços de execução. Como uma chave secreta foi compartilhada anteriormente nesta conversa, ela deve ser revogada e substituída antes dessa validação. Os valores reais nunca devem ser versionados.
 
 **Fluxo de armazenamento planejado:**
 
@@ -199,7 +201,7 @@ A chave secreta é exclusiva do backend e possui privilégios elevados. Não use
 
 Em produção, configure as mesmas variáveis no ambiente de cada processo que precisar acessar o Storage. Se API e Celery worker forem serviços separados, ambos devem receber `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. Não é necessário adicionar essas credenciais ao Redis.
 
-A configuração atual apenas carrega os valores em `app.config.settings`; o cliente Supabase e as operações de Storage serão implementados na próxima tarefa. Os campos permanecem opcionais nesta etapa para que o projeto e os testes existentes continuem funcionando antes da integração.
+O serviço `app/utils/storage.py` usa o SDK oficial `supabase` e mantém as funções de armazenamento local existentes para não interromper o webhook atual. As funções remotas `upload_file`, `download_file` e `delete_file` operam no bucket privado `pysticker-media`. O cliente é criado sob demanda e exige `SUPABASE_URL` e `SUPABASE_SECRET_KEY`; os valores permanecem fora do código-fonte. Os testes automatizados usam um cliente simulado, portanto não substituem a validação real de credenciais e permissões.
 
 ### Instalar dependências
 
@@ -288,7 +290,7 @@ tests/
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada na Etapa 2.
 - O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas.
-- O bucket `pysticker-media` existe no Supabase, mas o serviço Python de Storage ainda não foi implementado.
+- O serviço Python já possui operações de Storage, mas a integração ainda não foi validada contra o projeto Supabase real.
 - A integração deverá definir política de expiração e limpeza automática para objetos temporários no Supabase Storage.
 - A pasta local `storage/` continua sendo utilizada pelo fluxo síncrono atual até a migração para o armazenamento remoto.
 - Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
