@@ -75,11 +75,21 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Configurar limite de 15 MB por arquivo.
 - [x] Restringir os tipos MIME a `image/*` e `video/mp4`.
 - [x] Manter o versionamento de objetos desativado.
-- [ ] Configurar as credenciais do Supabase Storage no ambiente local e nos ambientes de execução.
+
+**Preparação da integração no código:**
+
+- [x] Adicionar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` às configurações da aplicação.
+- [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
+- [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.
+- [ ] Executar `pytest -q` e validar as configurações no ambiente local.
+- [ ] Confirmar a configuração da URL e de uma chave secreta válida e recém-gerada em todos os ambientes de execução.
+
+**Implementação do Storage:**
+
 - [ ] Implementar um serviço Python para upload, download e exclusão de objetos.
 - [ ] Validar upload, download e exclusão com testes automatizados.
 
-**Nota sobre a configuração:** `app/config.py` já reconhece `SUPABASE_URL` e `SUPABASE_SECRET_KEY`, e o arquivo `.env.example` documenta os nomes e formatos esperados. O item de configuração só será concluído depois que a URL correta e uma chave secreta válida, recém-gerada, estiverem configuradas no ambiente local e em todos os serviços de execução. Os valores reais nunca devem ser versionados.
+**Nota sobre as credenciais:**** os campos de configuração e os testes já foram adicionados, mas a etapa de credenciais só será considerada concluída após validar a URL correta e uma chave secreta válida, recém-gerada, no ambiente local e em todos os serviços de execução. Como uma chave secreta foi compartilhada anteriormente nesta conversa, ela deve ser revogada e substituída antes dessa validação. Os valores reais nunca devem ser versionados.
 
 **Fluxo de armazenamento planejado:**
 
