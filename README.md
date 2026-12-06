@@ -61,10 +61,35 @@ O objetivo desta etapa é retirar o processamento pesado do webhook e executá-l
 - [x] Criar a aplicação Celery em `app/celery_app.py`.
 - [x] Configurar Redis como broker e backend de resultados padrão.
 - [x] Documentar a conexão com Redis Cloud e a inicialização do worker.
-- [ ] Validar a conexão efetiva entre Celery e a instância Redis Cloud.
-- [ ] Validar a publicação e execução de uma tarefa de teste por meio do worker.
+- [x] Validar a conexão efetiva entre Celery e a instância Redis Cloud.
+- [x] Validar a publicação e execução de uma tarefa de diagnóstico por meio do worker, incluindo recuperação do resultado.
 
 #### 2.2 — Tarefas de processamento de mídia
+
+O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis continuará responsável pela fila e pela coordenação das tarefas; não será utilizado para armazenar arquivos binários.
+
+**Infraestrutura de armazenamento criada:**
+
+- [x] Criar a organização Supabase independente `PySticker Bot`.
+- [x] Criar o bucket privado `pysticker-media`.
+- [x] Configurar limite de 15 MB por arquivo.
+- [x] Restringir os tipos MIME a `image/*` e `video/mp4`.
+- [x] Manter o versionamento de objetos desativado.
+- [ ] Configurar as credenciais do Supabase Storage no ambiente local e nos ambientes de execução.
+- [ ] Implementar um serviço Python para upload, download e exclusão de objetos.
+- [ ] Validar upload, download e exclusão com testes automatizados.
+
+**Fluxo de armazenamento planejado:**
+
+1. A API recebe a mídia da WhatsApp Cloud API e envia o arquivo original para `incoming/`.
+2. A tarefa Celery recebe apenas o caminho do objeto e os parâmetros necessários, sem transportar bytes pelo Redis.
+3. O worker baixa a mídia original, processa o arquivo e gera a figurinha.
+4. O worker envia o resultado para `generated/` e, após a confirmação de envio pelo WhatsApp, remove os arquivos temporários.
+5. A limpeza também deverá contemplar arquivos abandonados por falhas ou tarefas interrompidas.
+
+Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
+
+**Tarefas de processamento:**
 
 - [ ] Criar tarefas Celery para o fluxo de processamento.
 - [ ] Mover o download de mídias para tarefas em background.
@@ -130,7 +155,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** a infraestrutura-base está configurada no projeto, mas o worker ainda não possui tarefas de negócio de processamento de mídia registradas. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
+**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado do Supabase Storage já foi criado, mas a integração com o código Python ainda está pendente. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
 
 ### Configurar Redis Cloud
 
@@ -190,6 +215,8 @@ Configure no `.env` as credenciais da Meta e as opções do projeto:
 - `MAX_VIDEO_SECONDS`
 - `REDIS_URL`
 - `CELERY_RESULT_BACKEND` (opcional; por padrão utiliza `REDIS_URL`)
+- `SUPABASE_URL` (a configurar para integração com o Storage)
+- `SUPABASE_SECRET_KEY` (a configurar; manter somente no backend e nunca versionar)
 
 ## Executar a API
 
@@ -229,7 +256,9 @@ tests/
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada na Etapa 2.
 - O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas.
-- Arquivos em `storage/` precisam de política de expiração e limpeza automática.
+- O bucket `pysticker-media` existe no Supabase, mas o serviço Python de Storage ainda não foi implementado.
+- A integração deverá definir política de expiração e limpeza automática para objetos temporários no Supabase Storage.
+- A pasta local `storage/` continua sendo utilizada pelo fluxo síncrono atual até a migração para o armazenamento remoto.
 - Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
 - `.make clean` depende do pacote `rembg` e pode exigir recursos adicionais na primeira execução.
