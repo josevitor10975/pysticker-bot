@@ -79,6 +79,8 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [ ] Implementar um serviço Python para upload, download e exclusão de objetos.
 - [ ] Validar upload, download e exclusão com testes automatizados.
 
+**Nota sobre a configuração:** `app/config.py` já reconhece `SUPABASE_URL` e `SUPABASE_SECRET_KEY`, e o arquivo `.env.example` documenta os nomes e formatos esperados. O item de configuração só será concluído depois que a URL correta e uma chave secreta válida, recém-gerada, estiverem configuradas no ambiente local e em todos os serviços de execução. Os valores reais nunca devem ser versionados.
+
 **Fluxo de armazenamento planejado:**
 
 1. A API recebe a mídia da WhatsApp Cloud API e envia o arquivo original para `incoming/`.
@@ -169,6 +171,26 @@ REDIS_URL=redis://default:SUA_SENHA@SEU_ENDPOINT:SUA_PORTA/0
 
 Não substitua o valor por uma URL literal no código-fonte e nunca publique o arquivo `.env`. O arquivo `.env.example` contém apenas placeholders.
 
+### Configurar Supabase Storage
+
+No painel do Supabase, abra **Settings → API** e obtenha:
+
+- **Project URL:** URL do projeto, no formato `https://<PROJECT_REF>.supabase.co`.
+- **Secret key:** chave secreta do projeto, normalmente com prefixo `sb_secret_`.
+
+Configure os dois valores no arquivo local `.env`:
+
+```env
+SUPABASE_URL=https://<PROJECT_REF>.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_SUA_CHAVE_SECRETA
+```
+
+A chave secreta é exclusiva do backend e possui privilégios elevados. Não use a chave publicável (`sb_publishable_`) para operações administrativas do Storage. Nunca compartilhe a chave secreta, não a inclua no Git e não a imprima em logs.
+
+Em produção, configure as mesmas variáveis no ambiente de cada processo que precisar acessar o Storage. Se API e Celery worker forem serviços separados, ambos devem receber `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. Não é necessário adicionar essas credenciais ao Redis.
+
+A configuração atual apenas carrega os valores em `app.config.settings`; o cliente Supabase e as operações de Storage serão implementados na próxima tarefa. Os campos permanecem opcionais nesta etapa para que o projeto e os testes existentes continuem funcionando antes da integração.
+
 ### Instalar dependências
 
 ```powershell
@@ -199,7 +221,7 @@ O comando inicia o worker, mas, enquanto as tarefas de negócio não forem imple
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 Copy-Item .env.example .env
@@ -215,8 +237,8 @@ Configure no `.env` as credenciais da Meta e as opções do projeto:
 - `MAX_VIDEO_SECONDS`
 - `REDIS_URL`
 - `CELERY_RESULT_BACKEND` (opcional; por padrão utiliza `REDIS_URL`)
-- `SUPABASE_URL` (a configurar para integração com o Storage)
-- `SUPABASE_SECRET_KEY` (a configurar; manter somente no backend e nunca versionar)
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY` (somente no backend; nunca versionar)
 
 ## Executar a API
 
