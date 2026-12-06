@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     max_video_seconds: int = 6
     redis_url: str = "redis://localhost:6379/0"
     celery_result_backend: str | None = None
+    supabase_url: str = ""
+    supabase_secret_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
