@@ -169,7 +169,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado do Supabase Storage já foi criado, mas a integração com o código Python ainda está pendente. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
+**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado e o serviço Python de Storage já estão implementados; ainda falta validar as operações contra o projeto Supabase real. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
 
 ### Configurar Redis Cloud
 
