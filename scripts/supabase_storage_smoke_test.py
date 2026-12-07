@@ -3,7 +3,13 @@ import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app.utils.storage import delete_file, download_file, upload_file
+from app.utils.storage import (
+    SUPABASE_BUCKET,
+    delete_file,
+    download_file,
+    get_supabase_client,
+    upload_file,
+)
 
 
 # Valid 1x1 transparent PNG. The bucket accepts image/*.
@@ -11,6 +17,18 @@ PNG_BYTES = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
     "lXcAAAAASUVORK5CYII="
 )
+
+
+def _assert_object_is_absent(object_path: str) -> None:
+    folder, filename = object_path.rsplit("/", 1)
+    objects = (
+        get_supabase_client()
+        .storage.from_(SUPABASE_BUCKET)
+        .list(folder, {"limit": 100, "search": filename})
+    )
+
+    if any(item.get("name") == filename for item in objects):
+        raise RuntimeError(f"Object still exists in Supabase Storage: {object_path}")
 
 
 def main() -> None:
@@ -25,16 +43,19 @@ def main() -> None:
         try:
             upload_file(source, object_path, content_type="image/png")
             uploaded = True
+            print("Supabase Storage smoke test: upload OK.")
+
             download_file(object_path, destination)
+            print("Supabase Storage smoke test: download OK.")
 
             if destination.read_bytes() != PNG_BYTES:
                 raise RuntimeError("Downloaded content differs from uploaded content.")
-
-            print("Supabase Storage smoke test: upload OK, download OK, content OK.")
+            print("Supabase Storage smoke test: byte comparison OK.")
         finally:
             if uploaded:
                 delete_file(object_path)
-                print("Supabase Storage smoke test: cleanup OK.")
+                _assert_object_is_absent(object_path)
+                print("Supabase Storage smoke test: deletion verified.")
 
 
 if __name__ == "__main__":
