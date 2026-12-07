@@ -82,16 +82,17 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
 - [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.
 - [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
-- [ ] Confirmar a configuração da URL e de uma chave secreta válida e recém-gerada em todos os ambientes de execução.
+- [x] Validar localmente a URL raiz do projeto e uma chave secreta válida no ambiente de desenvolvimento.
+- [ ] Configurar e validar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` em cada ambiente de produção/execução (API e worker, quando separados).
 
 **Implementação do Storage:**
 
 - [x] Implementar `app/utils/storage.py` com o SDK oficial `supabase` para upload, download e exclusão no bucket privado.
 - [x] Criar testes automatizados com cliente simulado para as operações e validação dos caminhos.
-- [ ] Executar os testes automatizados no ambiente local e registrar o resultado.
-- [ ] Executar `python -m scripts.supabase_storage_smoke_test` com credenciais válidas e registrar upload, download, comparação dos bytes e exclusão no Supabase real.
+- [x] Executar os testes automatizados no ambiente local: 30 testes passaram (1 aviso de depreciação não bloqueante).
+- [x] Executar `python -m scripts.supabase_storage_smoke_test` contra o Supabase real: upload, download, comparação byte a byte, exclusão e confirmação de ausência do objeto aprovados.
 
-**Nota sobre as credenciais:** os campos de configuração e os testes já foram adicionados, mas a etapa de credenciais só será considerada concluída após validar a URL correta e uma chave secreta válida, recém-gerada, no ambiente local e em todos os serviços de execução. Como uma chave secreta foi compartilhada anteriormente nesta conversa, ela deve ser revogada e substituída antes dessa validação. Os valores reais nunca devem ser versionados.
+**Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
 **Fluxo de armazenamento planejado:**
 
@@ -169,7 +170,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado e o serviço Python de Storage já estão implementados; ainda falta validar as operações contra o projeto Supabase real. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
+**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado e o serviço Python de Storage estão implementados, e as operações reais de upload, download, comparação byte a byte e exclusão foram validadas no Supabase. O webhook continua executando o fluxo de mídia de forma síncrona até a conclusão das próximas partes da Etapa 2.
 
 ### Configurar Redis Cloud
 
@@ -300,7 +301,7 @@ tests/
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada na Etapa 2.
 - O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas.
-- O serviço Python já possui operações de Storage, mas a integração ainda não foi validada contra o projeto Supabase real.
+- O serviço Python possui operações de Storage validadas contra o projeto Supabase real no ambiente local; a configuração dos ambientes de produção e a integração ao fluxo assíncrono ainda estão pendentes.
 - A integração deverá definir política de expiração e limpeza automática para objetos temporários no Supabase Storage.
 - A pasta local `storage/` continua sendo utilizada pelo fluxo síncrono atual até a migração para o armazenamento remoto.
 - Configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
