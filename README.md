@@ -89,7 +89,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Implementar `app/utils/storage.py` com o SDK oficial `supabase` para upload, download e exclusão no bucket privado.
 - [x] Criar testes automatizados com cliente simulado para as operações e validação dos caminhos.
 - [ ] Executar os testes automatizados no ambiente local e registrar o resultado.
-- [ ] Validar upload, download e exclusão reais no projeto Supabase.
+- [ ] Executar `python -m scripts.supabase_storage_smoke_test` com credenciais válidas e registrar upload, download, comparação dos bytes e exclusão no Supabase real.
 
 **Nota sobre as credenciais:** os campos de configuração e os testes já foram adicionados, mas a etapa de credenciais só será considerada concluída após validar a URL correta e uma chave secreta válida, recém-gerada, no ambiente local e em todos os serviços de execução. Como uma chave secreta foi compartilhada anteriormente nesta conversa, ela deve ser revogada e substituída antes dessa validação. Os valores reais nunca devem ser versionados.
 
@@ -201,7 +201,7 @@ A chave secreta é exclusiva do backend e possui privilégios elevados. Não use
 
 Em produção, configure as mesmas variáveis no ambiente de cada processo que precisar acessar o Storage. Se API e Celery worker forem serviços separados, ambos devem receber `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. Não é necessário adicionar essas credenciais ao Redis.
 
-O serviço `app/utils/storage.py` usa o SDK oficial `supabase` e mantém as funções de armazenamento local existentes para não interromper o webhook atual. As funções remotas `upload_file`, `download_file` e `delete_file` operam no bucket privado `pysticker-media`. O cliente é criado sob demanda e exige `SUPABASE_URL` e `SUPABASE_SECRET_KEY`; os valores permanecem fora do código-fonte. Os testes automatizados usam um cliente simulado, portanto não substituem a validação real de credenciais e permissões.
+O serviço `app/utils/storage.py` usa o SDK oficial `supabase` e mantém as funções de armazenamento local existentes para não interromper o webhook atual. As funções remotas `upload_file`, `download_file` e `delete_file` operam no bucket privado `pysticker-media`. O cliente é criado sob demanda e exige `SUPABASE_URL` e `SUPABASE_SECRET_KEY`; os valores permanecem fora do código-fonte. Os testes automatizados usam um cliente simulado, portanto não substituem a validação real de credenciais e permissões. Para a validação real, o repositório inclui `scripts/supabase_storage_smoke_test.py`: o script envia um PNG de teste para `incoming/_smoke-tests/`, baixa o objeto, compara os bytes e remove o objeto ao final.
 
 ### Instalar dependências
 
@@ -262,9 +262,19 @@ Configure a URL de callback da Meta como `https://SEU-DOMINIO/webhook` e use o m
 
 ## Testes
 
+Testes automatizados (sem acessar serviços externos):
+
 ```powershell
 pytest -q
 ```
+
+Teste real do Supabase Storage (requer `SUPABASE_URL` e `SUPABASE_SECRET_KEY` configuradas no `.env`):
+
+```powershell
+python -m scripts.supabase_storage_smoke_test
+```
+
+O smoke test faz upload de um PNG pequeno, baixa o mesmo objeto, compara o conteúdo e tenta removê-lo ao final. Ele não imprime nem solicita as credenciais.
 
 ## Estrutura do projeto
 
