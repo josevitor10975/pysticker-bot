@@ -19,20 +19,9 @@ PNG_BYTES = base64.b64decode(
 )
 
 
-def _assert_object_is_absent(object_path: str) -> None:
-    folder, filename = object_path.rsplit("/", 1)
-    objects = (
-        get_supabase_client()
-        .storage.from_(SUPABASE_BUCKET)
-        .list(folder, {"limit": 100, "search": filename})
-    )
-
-    if any(item.get("name") == filename for item in objects):
-        raise RuntimeError(f"Object still exists in Supabase Storage: {object_path}")
-
-
 def main() -> None:
     object_path = f"incoming/_smoke-tests/{uuid.uuid4().hex}.png"
+    object_name = object_path.rsplit("/", 1)[-1]
     uploaded = False
 
     with TemporaryDirectory(prefix="pysticker-supabase-") as temp_dir:
@@ -43,19 +32,30 @@ def main() -> None:
         try:
             upload_file(source, object_path, content_type="image/png")
             uploaded = True
-            print("Supabase Storage smoke test: upload OK.")
+            print("Supabase Storage: upload OK.")
 
             download_file(object_path, destination)
-            print("Supabase Storage smoke test: download OK.")
-
             if destination.read_bytes() != PNG_BYTES:
                 raise RuntimeError("Downloaded content differs from uploaded content.")
-            print("Supabase Storage smoke test: byte comparison OK.")
+            print("Supabase Storage: download and byte comparison OK.")
         finally:
             if uploaded:
                 delete_file(object_path)
-                _assert_object_is_absent(object_path)
-                print("Supabase Storage smoke test: deletion verified.")
+                print("Supabase Storage: delete OK.")
+
+                remaining = (
+                    get_supabase_client()
+                    .storage.from_(SUPABASE_BUCKET)
+                    .list(
+                        "incoming/_smoke-tests",
+                        {"search": object_name, "limit": 100},
+                    )
+                )
+                if any(item.get("name") == object_name for item in remaining):
+                    raise RuntimeError(
+                        "The object still exists in Supabase Storage after deletion."
+                    )
+                print("Supabase Storage: object absence confirmed.")
 
 
 if __name__ == "__main__":
