@@ -172,14 +172,20 @@ A implementação está presente em `app/api/whatsapp_webhook.py` e `app/service
 A associação entre a mensagem e o objeto remoto continua no dicionário Python `PENDING_MEDIA`, com expiração de 10 minutos. Reiniciar a API apaga essas associações. A limpeza automática de arquivos abandonados antes de receber `.make` permanece pendente.
 Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
 
-**Tarefas de processamento:**
+**Tarefa Celery inicial (imagem):**
 
-- [ ] Criar tarefas Celery para o fluxo de processamento.
-- [ ] Mover o download de mídias para tarefas em background.
-- [ ] Executar o processamento de imagens em workers.
-- [ ] Executar o processamento de vídeos e a extração de áudio em workers.
-- [ ] Enviar a figurinha e o áudio a partir do fluxo assíncrono.
-- [ ] Preservar as mensagens de recebimento, processamento, sucesso e falha.
+- [x] Criar `app/tasks/media.py` com a tarefa `app.tasks.media.process_image`.
+- [x] Receber somente `job_id`, `input_object` e a opção `clean`; validar o escopo `incoming/<job_id>/`.
+- [x] Baixar a imagem do Supabase para um diretório temporário do worker.
+- [x] Reutilizar `process_media()` para gerar a figurinha WebP.
+- [x] Enviar o resultado para `generated/<job_id>/sticker.webp`.
+- [x] Registrar a tarefa em `app/celery_app.py` e adicionar testes unitários.
+- [ ] Validar a suíte completa localmente e executar a tarefa com Redis Cloud e worker real.
+- [ ] Adaptar `POST /dev/test-media` para publicar a tarefa e retornar sem aguardar o processamento.
+- [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
+- [ ] Expandir as tarefas para vídeos, extração de áudio e entrega dos resultados ao WhatsApp.
+
+A tarefa foi implementada, mas ainda não foi executada com um worker real. Portanto, os itens de validação e integração permanecem pendentes.
 
 #### 2.3 — Armazenamento temporário no Redis
 
@@ -475,13 +481,3 @@ Resposta de sucesso (exemplo):
 
 A rota aceita somente imagens e comandos `.make` ou `.make clean`. Ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
 
-
-#### 2.2 — Tarefas Celery de processamento de mídia
-
-- [x] Criar a tarefa inicial `app.tasks.media.process_image`, com entrada e saída no Supabase Storage.
-- [x] Registrar a tarefa na aplicação Celery.
-- [x] Adicionar testes unitários para o fluxo e validação de caminhos.
-- [ ] Validar a suíte completa e executar a tarefa com Redis Cloud e worker real.
-- [ ] Integrar a publicação da tarefa à rota de desenvolvimento e ao webhook.
-
-A primeira tarefa cobre apenas imagens; vídeos, áudio e envio WhatsApp permanecem pendentes.
