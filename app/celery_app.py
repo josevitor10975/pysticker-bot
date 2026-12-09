@@ -7,7 +7,7 @@ celery_app = Celery(
     "pysticker",
     broker=settings.redis_url,
     backend=settings.celery_result_backend or settings.redis_url,
-    include=["app.tasks.diagnostics"],
+    include=["app.tasks.diagnostics", "app.tasks.media"],
 )
 
 celery_app.conf.update(
