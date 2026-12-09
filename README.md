@@ -133,15 +133,16 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Executar os testes automatizados no ambiente local: 30 testes passaram (1 aviso de depreciação não bloqueante).
 - [x] Executar `python -m scripts.supabase_storage_smoke_test` contra o Supabase real: upload, download, comparação byte a byte, exclusão e confirmação de ausência do objeto aprovados.
 
-**Integração do Storage ao webhook síncrono:**
+**Integração do Storage ao webhook síncrono (código implementado; validação local pendente):**
 
-- [x] Criar `app/services/storage_service.py` para organizar uploads, downloads e limpeza por job.
-- [x] Enviar automaticamente mídias recebidas pelo webhook para `incoming/<job_id>/`.
-- [x] Associar temporariamente a mensagem ao caminho remoto e ao contexto do processamento.
-- [x] Baixar o original do Storage antes de executar o pipeline atual.
-- [x] Armazenar stickers em `generated/<job_id>/sticker.webp` e áudio em `generated/<job_id>/audio.ogg`, quando houver áudio extraído.
-- [x] Tentar remover objetos de entrada e saída após a tentativa de envio pelo WhatsApp.
-- [x] Manter o fluxo síncrono nesta entrega; Celery e Redis para jobs de mídia permanecem pendentes.
+- [ ] Executar a suíte automatizada após as alterações e corrigir eventuais regressões.
+- [ ] Validar upload automático de imagem recebida em `incoming/<job_id>/`.
+- [ ] Validar recuperação do original e geração do sticker.
+- [ ] Validar upload do resultado em `generated/<job_id>/sticker.webp`.
+- [ ] Validar envio do sticker pelo WhatsApp e limpeza dos objetos remotos.
+- [ ] Validar o fluxo de vídeo com áudio após ajustar a lista MIME do bucket.
+
+O código desta revisão cria `app/services/storage_service.py`, altera o webhook para usar referências remotas e adiciona testes automatizados para o serviço e para o feedback. Os testes ainda precisam ser executados no ambiente local; portanto, esta integração não está marcada como concluída.
 
 **Atenção ao MIME do bucket:** para armazenar áudio, o bucket também precisa permitir `audio/ogg`. A configuração anterior permitia apenas `image/*` e `video/mp4`; atualize a lista de MIME types permitidos no painel do Supabase antes de testar vídeos com áudio.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
