@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     enable_background_removal: bool = True
     max_upload_mb: int = 15
     max_video_seconds: int = 6
+    enable_dev_routes: bool = False
     redis_url: str = "redis://localhost:6379/0"
     celery_result_backend: str | None = None
     supabase_url: str = ""

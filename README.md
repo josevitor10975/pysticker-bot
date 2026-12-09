@@ -398,3 +398,41 @@ tests/
 - `.make clean` depende do pacote `rembg` e pode exigir recursos adicionais na primeira execução.
 
 Não publique seu arquivo `.env` nem compartilhe tokens de acesso.
+
+
+## Teste manual de imagem pelo Postman (somente desenvolvimento)
+
+A API oferece uma rota auxiliar para validar o ciclo **upload → download → processamento → upload** sem WhatsApp e sem Baileys. Ela não envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
+
+```env
+ENABLE_DEV_ROUTES=true
+```
+
+Mantenha `ENABLE_DEV_ROUTES=false` (ou ausente) em produção. Reinicie a API após alterar o valor.
+
+Com a API iniciada em `http://127.0.0.1:8000`, configure no Postman:
+
+- Método: `POST`
+- URL: `http://127.0.0.1:8000/dev/test-media`
+- Body: `form-data`
+- Campo `file`: tipo **File**, selecione uma imagem JPEG, PNG, WebP ou GIF.
+- Campo `command`: tipo **Text**, valor `.make` (ou `.make clean`, se a remoção de fundo estiver habilitada).
+
+O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/`, baixa novamente esse objeto do Supabase, processa a cópia baixada e envia a figurinha para `generated/<job_id>/sticker.webp`. Em caso de sucesso, os dois objetos permanecem no bucket privado para inspeção manual. Em caso de falha após o upload, a rota tenta remover os objetos daquele job.
+
+Resposta de sucesso (exemplo):
+
+```json
+{
+  "status": "processed",
+  "job_id": "<identificador>",
+  "input_object": "incoming/<job_id>/<media_id>.bin",
+  "output_object": "generated/<job_id>/sticker.webp",
+  "media_type": "image",
+  "command": ".make",
+  "size_bytes": 12345,
+  "storage_objects_preserved": true
+}
+```
+
+A rota aceita somente imagens e comandos `.make` ou `.make clean`. Ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
