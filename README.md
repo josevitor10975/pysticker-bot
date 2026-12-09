@@ -133,16 +133,28 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Executar os testes automatizados no ambiente local: 30 testes passaram (1 aviso de depreciação não bloqueante).
 - [x] Executar `python -m scripts.supabase_storage_smoke_test` contra o Supabase real: upload, download, comparação byte a byte, exclusão e confirmação de ausência do objeto aprovados.
 
+**Integração do Storage ao webhook síncrono:**
+
+- [x] Criar `app/services/storage_service.py` para organizar uploads, downloads e limpeza por job.
+- [x] Enviar automaticamente mídias recebidas pelo webhook para `incoming/<job_id>/`.
+- [x] Associar temporariamente a mensagem ao caminho remoto e ao contexto do processamento.
+- [x] Baixar o original do Storage antes de executar o pipeline atual.
+- [x] Armazenar stickers em `generated/<job_id>/sticker.webp` e áudio em `generated/<job_id>/audio.ogg`, quando houver áudio extraído.
+- [x] Tentar remover objetos de entrada e saída após a tentativa de envio pelo WhatsApp.
+- [x] Manter o fluxo síncrono nesta entrega; Celery e Redis para jobs de mídia permanecem pendentes.
+
+**Atenção ao MIME do bucket:** para armazenar áudio, o bucket também precisa permitir `audio/ogg`. A configuração anterior permitia apenas `image/*` e `video/mp4`; atualize a lista de MIME types permitidos no painel do Supabase antes de testar vídeos com áudio.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
-**Fluxo de armazenamento planejado:**
+**Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
 
-1. O gateway Baileys recebe a mídia e a encaminha à API, que envia o arquivo original para `incoming/`.
-2. A tarefa Celery recebe apenas o caminho do objeto e os parâmetros necessários, sem transportar bytes pelo Redis.
-3. O worker baixa a mídia original, processa o arquivo e gera a figurinha.
-4. O worker envia o resultado para `generated/` e, após a confirmação de envio pelo WhatsApp, remove os arquivos temporários.
-5. A limpeza também deverá contemplar arquivos abandonados por falhas ou tarefas interrompidas.
+1. O webhook recebe o evento e baixa a mídia da Cloud API.
+2. O original é enviado automaticamente para `incoming/<job_id>/`.
+3. Quando chega o comando `.make`, o webhook baixa o objeto para um diretório temporário local e executa o pipeline atual.
+4. O sticker e, quando houver, o áudio são enviados para `generated/<job_id>/`.
+5. O cliente da Cloud API envia os arquivos ao chat e o webhook tenta remover os objetos remotos ao final.
 
+A associação entre a mensagem e o objeto remoto continua em memória, com expiração de 10 minutos. A limpeza de arquivos abandonados antes de receber `.make` permanece pendente.
 Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
 
 **Tarefas de processamento:**
@@ -229,7 +241,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** a conexão entre Celery e Redis Cloud foi validada com uma tarefa de diagnóstico publicada, executada pelo worker e recuperada pelo backend de resultados. O worker ainda não possui tarefas de negócio de processamento de mídia registradas. O bucket privado e o serviço Python de Storage estão implementados, e as operações reais de upload, download, comparação byte a byte e exclusão foram validadas no Supabase. A integração Baileys ainda não foi implementada: o código atual continua usando o webhook e a WhatsApp Cloud API. A migração para o gateway Node.js está registrada na etapa 2.6.
+**Estado atual:** Redis e Celery possuem infraestrutura validada, mas o worker ainda não tem tarefas de negócio de mídia. O webhook atual já integra o Supabase Storage ao fluxo síncrono: salva originais e resultados no bucket e tenta limpar os objetos após o envio. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -362,6 +374,7 @@ app/                         # Backend Python atual
 │   ├── image_processor.py
 │   ├── media_pipeline.py
 │   └── video_processor.py
+├── services/storage_service.py
 └── utils/storage.py
 tests/
 ```
@@ -372,9 +385,12 @@ tests/
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada na Etapa 2.
 - O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas.
-- O serviço Python possui operações de Storage validadas contra o projeto Supabase real no ambiente local; a configuração dos ambientes de produção e a integração ao fluxo assíncrono ainda estão pendentes.
-- A integração deverá definir política de expiração e limpeza automática para objetos temporários no Supabase Storage.
-- A pasta local `storage/` continua sendo utilizada pelo fluxo síncrono atual até a migração para o armazenamento remoto.
+- O webhook continua síncrono; o processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
+- O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
+- Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
+- A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
+- Vídeos com áudio exigem que o bucket permita também o MIME `audio/ogg`; a configuração inicial documentada permite apenas `image/*` e `video/mp4`.
+- O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Na futura integração Baileys, proteja a comunicação entre gateway e API e mantenha os arquivos da sessão fora do Git.
 - Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
