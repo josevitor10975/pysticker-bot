@@ -84,10 +84,10 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa | Situação | Escopo |
 |---|---|---|
 | Etapa 1 — Feedback ao usuário | Concluída | Estados de recebimento, processamento, sucesso e falha. |
-| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery e Supabase configurados; Storage integrado ao webhook síncrono; tarefas reais de mídia e desacoplamento ainda pendentes. |
+| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery e Supabase configurados; primeira tarefa Celery de processamento de imagens implementada; integração com webhook e execução real pelo worker ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento. |
 
-**Estado técnico atual:** a rota de desenvolvimento `POST /dev/test-media` validou o ciclo de upload, download, processamento de imagem e upload do WebP no Supabase. Separadamente, o código do webhook também já integra o Storage, mas continua síncrono e ainda precisa de validação ponta a ponta com a WhatsApp Cloud API. A existência da infraestrutura Redis/Celery não significa que o processamento de mídia já rode em workers.
+**Estado técnico atual:** a rota de desenvolvimento `POST /dev/test-media` validou o ciclo de upload, download, processamento de imagem e upload do WebP no Supabase. A primeira tarefa Celery de negócio, para processamento de imagens a partir do Storage, já foi criada e registrada na aplicação. Ela ainda precisa ser validada localmente com worker e Redis; o webhook continua síncrono e ainda não publica tarefas.
 
 ### Etapa 1 — Feedback ao usuário
 
@@ -256,7 +256,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada, mas o worker ainda não tem tarefas de negócio de mídia; a aplicação Celery inclui somente a tarefa de diagnóstico. O webhook integra o Supabase Storage ao fluxo síncrono, mas ainda executa o processamento diretamente na requisição. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. A aplicação registra a tarefa de diagnóstico e a nova tarefa `app.tasks.media.process_image`, mas a execução desta última com Redis Cloud e worker real ainda precisa ser comprovada. O webhook integra o Supabase Storage ao fluxo síncrono e ainda executa o processamento diretamente na requisição. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -306,7 +306,7 @@ celery -A app.celery_app:celery_app worker --loglevel=INFO --pool=solo
 
 O parâmetro `--pool=solo` é adequado para desenvolvimento local no Windows. Em ambientes Linux de produção, use o pool padrão prefork, após dimensionar a concorrência conforme CPU e memória disponíveis.
 
-O comando inicia o worker, mas, enquanto as tarefas de negócio não forem implementadas, ele apenas aguarda tarefas registradas na aplicação.
+O comando inicia o worker. A tarefa `app.tasks.media.process_image` já está registrada; a publicação pela API e a validação com Redis Cloud ainda são etapas pendentes.
 
 ## Requisitos
 
@@ -399,7 +399,7 @@ tests/
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
-- O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas; somente a tarefa de diagnóstico está disponível.
+- A tarefa Celery de imagem já está registrada, mas ainda não foi validada com worker real e Redis Cloud nem integrada ao webhook.
 - O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
@@ -474,3 +474,14 @@ Resposta de sucesso (exemplo):
 ```
 
 A rota aceita somente imagens e comandos `.make` ou `.make clean`. Ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
+
+
+#### 2.2 — Tarefas Celery de processamento de mídia
+
+- [x] Criar a tarefa inicial `app.tasks.media.process_image`, com entrada e saída no Supabase Storage.
+- [x] Registrar a tarefa na aplicação Celery.
+- [x] Adicionar testes unitários para o fluxo e validação de caminhos.
+- [ ] Validar a suíte completa e executar a tarefa com Redis Cloud e worker real.
+- [ ] Integrar a publicação da tarefa à rota de desenvolvimento e ao webhook.
+
+A primeira tarefa cobre apenas imagens; vídeos, áudio e envio WhatsApp permanecem pendentes.
