@@ -79,6 +79,16 @@ Erros internos são registrados nos logs e não são expostos nas mensagens envi
 
 O desenvolvimento está organizado em três etapas. Os itens são marcados como concluídos somente depois de implementados e validados; a existência de configuração ou estrutura inicial, isoladamente, não significa que uma funcionalidade esteja operacional.
 
+**Resumo do progresso atual**
+
+| Etapa | Situação | Escopo |
+|---|---|---|
+| Etapa 1 — Feedback ao usuário | Concluída | Estados de recebimento, processamento, sucesso e falha. |
+| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery e Supabase configurados; Storage integrado ao webhook síncrono; tarefas reais de mídia e desacoplamento ainda pendentes. |
+| Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento. |
+
+**Estado técnico atual:** a rota de desenvolvimento `POST /dev/test-media` validou o ciclo de upload, download, processamento de imagem e upload do WebP no Supabase. Separadamente, o código do webhook também já integra o Storage, mas continua síncrono e ainda precisa de validação ponta a ponta com a WhatsApp Cloud API. A existência da infraestrutura Redis/Celery não significa que o processamento de mídia já rode em workers.
+
 ### Etapa 1 — Feedback ao usuário
 
 **Status: Concluída**
@@ -133,16 +143,19 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Executar os testes automatizados no ambiente local: 30 testes passaram (1 aviso de depreciação não bloqueante).
 - [x] Executar `python -m scripts.supabase_storage_smoke_test` contra o Supabase real: upload, download, comparação byte a byte, exclusão e confirmação de ausência do objeto aprovados.
 
-**Integração do Storage ao webhook síncrono (código implementado; validação local pendente):**
+**Integração do Storage ao webhook síncrono (implementada no código; validação ponta a ponta pendente):**
 
-- [ ] Executar a suíte automatizada após as alterações e corrigir eventuais regressões.
-- [ ] Validar upload automático de imagem recebida em `incoming/<job_id>/`.
-- [ ] Validar recuperação do original e geração do sticker.
-- [ ] Validar upload do resultado em `generated/<job_id>/sticker.webp`.
-- [ ] Validar envio do sticker pelo WhatsApp e limpeza dos objetos remotos.
-- [ ] Validar o fluxo de vídeo com áudio após ajustar a lista MIME do bucket.
+- [x] Criar `app/services/storage_service.py` para centralizar upload, download e limpeza dos objetos de cada job.
+- [x] Integrar o recebimento de imagens e vídeos ao prefixo `incoming/<job_id>/`.
+- [x] Recuperar o arquivo original do Supabase antes de executar o pipeline atual.
+- [x] Enviar os resultados gerados para `generated/<job_id>/`.
+- [x] Tentar remover os objetos remotos ao final do processamento.
+- [ ] Executar a suíte automatizada após a integração e corrigir eventuais regressões.
+- [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
+- [ ] Validar o fluxo de vídeo com áudio após permitir também o MIME `audio/ogg` no bucket.
+- [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
 
-O código desta revisão cria `app/services/storage_service.py`, altera o webhook para usar referências remotas e adiciona testes automatizados para o serviço e para o feedback. Os testes ainda precisam ser executados no ambiente local; portanto, esta integração não está marcada como concluída.
+A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
 
 **Atenção ao MIME do bucket:** para armazenar áudio, o bucket também precisa permitir `audio/ogg`. A configuração anterior permitia apenas `image/*` e `video/mp4`; atualize a lista de MIME types permitidos no painel do Supabase antes de testar vídeos com áudio.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
@@ -150,12 +163,13 @@ O código desta revisão cria `app/services/storage_service.py`, altera o webhoo
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
 
 1. O webhook recebe o evento e baixa a mídia da Cloud API.
-2. O original é enviado automaticamente para `incoming/<job_id>/`.
-3. Quando chega o comando `.make`, o webhook baixa o objeto para um diretório temporário local e executa o pipeline atual.
-4. O sticker e, quando houver, o áudio são enviados para `generated/<job_id>/`.
-5. O cliente da Cloud API envia os arquivos ao chat e o webhook tenta remover os objetos remotos ao final.
+2. O original é enviado para `incoming/<job_id>/` no Supabase Storage.
+3. Quando chega o comando `.make` (na legenda ou em resposta à mídia), o webhook baixa o objeto para um diretório temporário local.
+4. O webhook executa `process_media()` diretamente, sem publicar uma tarefa Celery.
+5. O sticker e, quando houver, o áudio são enviados para `generated/<job_id>/`.
+6. O cliente da Cloud API envia os arquivos ao chat e o webhook tenta remover os objetos remotos ao final.
 
-A associação entre a mensagem e o objeto remoto continua em memória, com expiração de 10 minutos. A limpeza de arquivos abandonados antes de receber `.make` permanece pendente.
+A associação entre a mensagem e o objeto remoto continua no dicionário Python `PENDING_MEDIA`, com expiração de 10 minutos. Reiniciar a API apaga essas associações. A limpeza automática de arquivos abandonados antes de receber `.make` permanece pendente.
 Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
 
 **Tarefas de processamento:**
@@ -242,7 +256,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada, mas o worker ainda não tem tarefas de negócio de mídia. O webhook atual já integra o Supabase Storage ao fluxo síncrono: salva originais e resultados no bucket e tenta limpar os objetos após o envio. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada, mas o worker ainda não tem tarefas de negócio de mídia; a aplicação Celery inclui somente a tarefa de diagnóstico. O webhook integra o Supabase Storage ao fluxo síncrono, mas ainda executa o processamento diretamente na requisição. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -384,9 +398,9 @@ tests/
 
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
-- O webhook ainda processa a mídia durante a requisição. A migração para tarefas Celery está planejada na Etapa 2.
-- O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas.
-- O webhook continua síncrono; o processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
+- O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
+- O worker Celery ainda não possui tarefas de negócio de processamento de mídia registradas; somente a tarefa de diagnóstico está disponível.
+- O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
