@@ -400,6 +400,30 @@ tests/
 Não publique seu arquivo `.env` nem compartilhe tokens de acesso.
 
 
+## Primeira figurinha gerada com o Supabase Storage
+
+**Validação concluída em 09/12/2026:** o PySticker Bot processou com sucesso uma imagem real enviada pelo Postman, sem depender do WhatsApp ou do gateway Baileys.
+
+O teste utilizou a rota local `POST /dev/test-media` e confirmou o ciclo completo:
+
+1. Recebimento do arquivo de imagem pelo endpoint.
+2. Upload do original para `incoming/<job_id>/` no bucket privado.
+3. Download do original armazenado no Supabase.
+4. Execução do pipeline de processamento de imagem.
+5. Geração do arquivo `sticker.webp`.
+6. Upload do resultado para `generated/<job_id>/sticker.webp`.
+
+**Evidências do teste:**
+
+- Resposta HTTP: `200 OK`.
+- Status retornado: `processed`.
+- Tempo observado na requisição: aproximadamente 6,43 segundos.
+- Tamanho da imagem recebida: 34.670 bytes.
+- Campo `storage_objects_preserved`: `true`.
+- Arquivo `sticker.webp` visível e pré-visualizável no bucket `pysticker-media`.
+
+Essa validação comprova o processamento de imagem e a integração da rota de desenvolvimento com o Supabase Storage. **Ela não valida o webhook da WhatsApp Cloud API, o envio de figurinhas pelo WhatsApp, o gateway Baileys ou o processamento assíncrono com Celery**; essas integrações continuam acompanhadas separadamente no roadmap.
+
 ## Teste manual de imagem pelo Postman (somente desenvolvimento)
 
 A API oferece uma rota auxiliar para validar o ciclo **upload → download → processamento → upload** sem WhatsApp e sem Baileys. Ela não envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
