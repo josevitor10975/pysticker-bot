@@ -446,7 +446,7 @@ Essa validação comprova o processamento de imagem e a integração da rota de 
 
 ## Teste manual de imagem pelo Postman (somente desenvolvimento)
 
-A API oferece uma rota auxiliar para validar o ciclo **upload → download → processamento → upload** sem WhatsApp e sem Baileys. Ela não envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
+A API oferece uma rota auxiliar para validar o **upload e o enfileiramento** de imagens sem WhatsApp e sem Baileys. Ela não processa a mídia durante a requisição nem envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
 
 ```env
 ENABLE_DEV_ROUTES=true
@@ -462,16 +462,17 @@ Com a API iniciada em `http://127.0.0.1:8000`, configure no Postman:
 - Campo `file`: tipo **File**, selecione uma imagem JPEG, PNG, WebP ou GIF.
 - Campo `command`: tipo **Text**, valor `.make` (ou `.make clean`, se a remoção de fundo estiver habilitada).
 
-O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/`, baixa novamente esse objeto do Supabase, processa a cópia baixada e envia a figurinha para `generated/<job_id>/sticker.webp`. Em caso de sucesso, os dois objetos permanecem no bucket privado para inspeção manual. Em caso de falha após o upload, a rota tenta remover os objetos daquele job.
+O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/` e publica uma tarefa Celery contendo somente `job_id`, caminho do objeto e opção `clean`; os bytes da imagem permanecem no Supabase Storage e não passam pelo Redis. Em caso de sucesso, o objeto original permanece no bucket para o worker. Se a publicação falhar, a rota tenta remover o objeto enviado e responde com erro HTTP 503.
 
-Resposta de sucesso (exemplo):
+Resposta de aceite (exemplo):
 
 ```json
 {
-  "status": "processed",
+  "status": "queued",
+  "message": "Media accepted for processing",
   "job_id": "<identificador>",
+  "task_id": "<identificador-celery>",
   "input_object": "incoming/<job_id>/<media_id>.bin",
-  "output_object": "generated/<job_id>/sticker.webp",
   "media_type": "image",
   "command": ".make",
   "size_bytes": 12345,
@@ -479,5 +480,5 @@ Resposta de sucesso (exemplo):
 }
 ```
 
-A rota aceita somente imagens e comandos `.make` ou `.make clean`. Ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
+A resposta HTTP é `202 Accepted`: ela confirma que a tarefa foi publicada na fila, não que a figurinha já foi gerada. Com o worker ativo, o resultado será salvo em `generated/<job_id>/sticker.webp`. Consulte os logs do worker para acompanhar o processamento. A rota aceita somente imagens e comandos `.make` ou `.make clean`; ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
 
