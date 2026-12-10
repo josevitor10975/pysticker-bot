@@ -11,50 +11,57 @@ def test_dev_route_is_not_registered_by_default(monkeypatch):
     assert response.status_code == 404
 
 
-def test_dev_route_uploads_and_enqueues_image_without_processing_inline(monkeypatch):
+def test_dev_route_uploads_downloads_processes_and_preserves_successful_objects(monkeypatch):
     monkeypatch.setattr(settings, "enable_dev_routes", True)
     monkeypatch.setattr(settings, "max_upload_mb", 1)
 
     calls = []
     monkeypatch.setattr(
         "app.api.dev.upload_incoming_media",
-        lambda path, job, media, **kwargs: calls.append(("upload", path.read_bytes())) or f"incoming/{job}/{media}.bin",
+        lambda path, job, media, **kwargs: calls.append(("upload_in", path.read_bytes())) or f"incoming/{job}/{media}.bin",
+    )
+    monkeypatch.setattr(
+        "app.api.dev.download_incoming_media",
+        lambda remote, destination: destination.write_bytes(b"image-bytes") or destination,
+    )
+
+    class Result:
+        sticker_path = None
+        animated = False
+        audio_path = None
+
+    def fake_process(source, media_type, **kwargs):
+        assert source.read_bytes() == b"image-bytes"
+        assert media_type == "image"
+        calls.append(("process", kwargs))
+        output = source.parent / "sticker.webp"
+        output.write_bytes(b"webp")
+        Result.sticker_path = output
+        return Result()
+
+    monkeypatch.setattr("app.api.dev.process_media", fake_process)
+    monkeypatch.setattr(
+        "app.api.dev.upload_generated_media",
+        lambda path, job, kind: calls.append(("upload_out", path.read_bytes())) or f"generated/{job}/sticker.webp",
     )
     monkeypatch.setattr(
         "app.api.dev.cleanup_job_files",
         lambda paths: calls.append(("cleanup", paths)),
     )
 
-    class AsyncResult:
-        id = "celery-task-123"
-
-    def fake_delay(job_id, input_object, *, clean=False):
-        calls.append(("enqueue", job_id, input_object, clean))
-        return AsyncResult()
-
-    monkeypatch.setattr("app.api.dev.process_image_task.delay", fake_delay)
-
     client = TestClient(main.create_app())
     response = client.post(
         "/dev/test-media",
         files={"file": ("sample.png", b"image-bytes", "image/png")},
-        data={"command": ".make clean"},
+        data={"command": ".make"},
     )
 
-    assert response.status_code == 202
+    assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "queued"
-    assert payload["task_id"] == "celery-task-123"
+    assert payload["status"] == "processed"
     assert payload["input_object"].startswith("incoming/")
-    assert payload["media_type"] == "image"
-    assert payload["command"] == ".make clean"
-    assert payload["size_bytes"] == len(b"image-bytes")
+    assert payload["output_object"].startswith("generated/")
     assert payload["storage_objects_preserved"] is True
-    assert calls[0] == ("upload", b"image-bytes")
-    assert calls[1][0] == "enqueue"
-    assert calls[1][1] == payload["job_id"]
-    assert calls[1][2] == payload["input_object"]
-    assert calls[1][3] is True
     assert not any(call[0] == "cleanup" for call in calls)
 
 
@@ -79,7 +86,7 @@ def test_dev_route_enforces_upload_limit(monkeypatch):
     assert response.status_code == 413
 
 
-def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
+def test_dev_route_cleans_remote_objects_when_pipeline_fails(monkeypatch):
     monkeypatch.setattr(settings, "enable_dev_routes", True)
     monkeypatch.setattr(settings, "max_upload_mb", 1)
     cleaned = []
@@ -88,11 +95,15 @@ def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
         "app.api.dev.upload_incoming_media",
         lambda path, job, media, **kwargs: f"incoming/{job}/{media}.bin",
     )
-    monkeypatch.setattr("app.api.dev.cleanup_job_files", cleaned.append)
     monkeypatch.setattr(
-        "app.api.dev.process_image_task.delay",
-        lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("Redis unavailable")),
+        "app.api.dev.download_incoming_media",
+        lambda remote, destination: destination.write_bytes(b"image-bytes") or destination,
     )
+    monkeypatch.setattr(
+        "app.api.dev.process_media",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("bad image")),
+    )
+    monkeypatch.setattr("app.api.dev.cleanup_job_files", cleaned.append)
 
     client = TestClient(main.create_app())
     response = client.post(
@@ -100,7 +111,6 @@ def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
         files={"file": ("sample.png", b"image-bytes", "image/png")},
     )
 
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Não foi possível enfileirar a imagem para processamento."
+    assert response.status_code == 500
     assert len(cleaned) == 1
     assert cleaned[0][0].startswith("incoming/")
