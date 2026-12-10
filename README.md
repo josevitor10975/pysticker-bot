@@ -84,10 +84,10 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa | Situação | Escopo |
 |---|---|---|
 | Etapa 1 — Feedback ao usuário | Concluída | Estados de recebimento, processamento, sucesso e falha. |
-| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery e Supabase configurados; rota de desenvolvimento publica tarefas de imagem e retorna HTTP 202; validação com worker real ainda pendente. |
+| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery, Supabase Storage e primeira execução real da tarefa `process_image` validados; integração do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento. |
 
-**Estado técnico atual:** a rota `POST /dev/test-media` valida o arquivo, envia o original ao Supabase Storage, publica `process_image` no Celery e retorna HTTP 202 com `job_id` e `task_id`. O worker executa o processamento fora da requisição. A execução ponta a ponta com Redis Cloud e worker real ainda precisa ser validada. O webhook do WhatsApp permanece síncrono e não foi alterado.
+**Estado técnico atual:** a rota `POST /dev/test-media` recebeu uma imagem, armazenou o original no Supabase Storage, publicou `process_image` no Celery e retornou HTTP 202 com `job_id` e `task_id`. O worker real, conectado ao Redis Cloud, recebeu a tarefa, baixou o original de `incoming/`, gerou `sticker.webp` e enviou o resultado para `generated/`. O Celery registrou `status: processed` em aproximadamente 4,51 segundos. Essa execução valida o processamento assíncrono da rota de desenvolvimento até o Storage; o webhook do WhatsApp permanece síncrono e ainda não foi integrado a esse fluxo.
 
 ### Etapa 1 — Feedback ao usuário
 
@@ -181,11 +181,11 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 - [x] Enviar o resultado para `generated/<job_id>/sticker.webp`.
 - [x] Registrar a tarefa em `app/celery_app.py` e adicionar testes unitários.
 - [ ] Executar a suíte completa localmente e corrigir eventuais regressões.
-- [ ] Validar `POST /dev/test-media` com Redis Cloud e worker real, confirmando o resultado no Supabase Storage.
+- [x] Validar `POST /dev/test-media` com Redis Cloud e worker real, confirmando o download do original e o upload de `sticker.webp` no Supabase Storage.
 - [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
 - [ ] Expandir as tarefas para vídeos, extração de áudio e entrega dos resultados ao WhatsApp.
 
-A rota de desenvolvimento já publica a tarefa Celery e retorna sem aguardar o processamento. A execução da tarefa de imagem com Redis Cloud e worker real permanece pendente; a integração assíncrona do webhook e a entrega ao WhatsApp também continuam fora do escopo desta alteração.
+A rota de desenvolvimento publica a tarefa Celery e retorna HTTP 202 sem aguardar o processamento. Em 09/12/2026, a execução real com Redis Cloud e worker foi validada: `app.tasks.media.process_image` baixou o arquivo de `incoming/`, gerou `sticker.webp`, salvou em `generated/` e terminou com `status: processed` em aproximadamente 4,51 segundos. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
 #### 2.3 — Armazenamento temporário no Redis
 
@@ -262,7 +262,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. A aplicação registra a tarefa de diagnóstico e `app.tasks.media.process_image`. A rota auxiliar `POST /dev/test-media` agora publica essa tarefa e responde HTTP 202; a execução real com Redis Cloud e worker ainda precisa ser comprovada. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. A aplicação registra a tarefa de diagnóstico e `app.tasks.media.process_image`. Em 09/12/2026, a rota `POST /dev/test-media` publicou uma tarefa real e respondeu HTTP 202; o worker conectado ao Redis Cloud executou o processamento e salvou a figurinha em `generated/`. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -312,7 +312,7 @@ celery -A app.celery_app:celery_app worker --loglevel=INFO --pool=solo
 
 O parâmetro `--pool=solo` é adequado para desenvolvimento local no Windows. Em ambientes Linux de produção, use o pool padrão prefork, após dimensionar a concorrência conforme CPU e memória disponíveis.
 
-O comando inicia o worker e consome tarefas da fila. Com o worker ativo, envie uma imagem para `POST /dev/test-media`: a API deve responder HTTP 202 imediatamente, e o worker fará download do original, processamento e upload do WebP. A validação real com Redis Cloud permanece pendente.
+O comando inicia o worker e consome tarefas da fila. Com o worker ativo, envie uma imagem para `POST /dev/test-media`: a API responde HTTP 202 após publicar a tarefa, e o worker faz o download do original, o processamento e o upload do WebP. Esse fluxo foi validado em 09/12/2026 com Redis Cloud e Supabase Storage.
 
 ## Requisitos
 
@@ -405,7 +405,7 @@ tests/
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
-- A rota de desenvolvimento publica tarefas de imagem no Celery e retorna HTTP 202; a execução com worker real e Redis Cloud ainda precisa ser validada. O webhook ainda não foi integrado ao fluxo assíncrono.
+- A rota de desenvolvimento publica tarefas de imagem no Celery e retorna HTTP 202; a execução real com worker e Redis Cloud foi validada em 09/12/2026. O webhook ainda não foi integrado ao fluxo assíncrono.
 - O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
@@ -442,7 +442,36 @@ O teste utilizou a rota local `POST /dev/test-media` e confirmou o ciclo complet
 - Campo `storage_objects_preserved`: `true`.
 - Arquivo `sticker.webp` visível e pré-visualizável no bucket `pysticker-media`.
 
-Essa validação comprova o processamento de imagem e a integração da rota de desenvolvimento com o Supabase Storage. **Ela não valida o webhook da WhatsApp Cloud API, o envio de figurinhas pelo WhatsApp, o gateway Baileys ou o processamento assíncrono com Celery**; essas integrações continuam acompanhadas separadamente no roadmap.
+Essa validação comprova o processamento de imagem e a integração da rota de desenvolvimento com o Supabase Storage. A validação separada do Celery, registrada a seguir, comprova o processamento assíncrono até o armazenamento do resultado. **Nenhum desses testes valida o webhook da WhatsApp Cloud API, o envio de figurinhas pelo WhatsApp ou o gateway Baileys**; essas integrações continuam acompanhadas separadamente no roadmap.
+
+## Validação do processamento assíncrono com Celery
+
+**Validado em 09/12/2026:** primeira execução real da tarefa de processamento de imagem com Redis Cloud, Celery Worker e Supabase Storage.
+
+O teste foi iniciado pela rota de desenvolvimento `POST /dev/test-media`. Os logs do worker confirmaram:
+
+1. Worker Celery 5.7.0 iniciado e conectado ao Redis Cloud.
+2. Tarefa `app.tasks.media.process_image` recebida (task ID: `36a1de16-9a19-4afe-ade7-2823e09aed4b`).
+3. Download do arquivo original em `incoming/2bf4f0d885694d6c8b2577a5fa689a31/fc3ab65ef1e2460aa2e87e9b6d1bceb9.bin`, com resposta HTTP 200.
+4. Processamento da imagem e geração de `sticker.webp`.
+5. Upload do resultado para `generated/2bf4f0d885694d6c8b2577a5fa689a31/sticker.webp`, com resposta HTTP 200.
+6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, em aproximadamente 4,51 segundos.
+
+**Estrutura confirmada no bucket privado `pysticker-media`:**
+
+```text
+incoming/
+└── 2bf4f0d885694d6c8b2577a5fa689a31/
+    └── fc3ab65ef1e2460aa2e87e9b6d1bceb9.bin
+
+generated/
+└── 2bf4f0d885694d6c8b2577a5fa689a31/
+    └── sticker.webp
+```
+
+**Conclusão:** a execução assíncrona da rota de desenvolvimento está validada do aceite da mídia até o armazenamento da figurinha gerada. O processamento ocorre no worker, fora do ciclo de execução da tarefa HTTP. O Redis transporta a tarefa e seus metadados; os arquivos binários permanecem no Supabase Storage.
+
+**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. A integração com Baileys também permanece pendente.
 
 ## Teste manual de imagem pelo Postman (somente desenvolvimento)
 
