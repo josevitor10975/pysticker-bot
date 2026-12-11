@@ -16,12 +16,12 @@ Envie o comando na legenda da imagem/vídeo ou responda diretamente à mensagem 
 
 ## Processamento de mídia
 
-| Entrada | Processamento | Resultado visual / sonoro |
-|---|---|---|
-| Imagem | Pillow, redimensionamento e compressão | WebP estático 512×512 |
-| Vídeo | FFmpeg, recorte de duração, escala e FPS | WebP animado quadrado, com limite de tamanho |
-| Áudio de vídeo | FFmpeg, extração e conversão para Opus | Áudio OGG/Opus mono |
-| Remoção de fundo | rembg (opcional) | Imagem com transparência |
+| Entrada          | Processamento                            | Resultado visual / sonoro                    |
+| ---------------- | ---------------------------------------- | -------------------------------------------- |
+| Imagem           | Pillow, redimensionamento e compressão   | WebP estático 512×512                        |
+| Vídeo            | FFmpeg, recorte de duração, escala e FPS | WebP animado quadrado, com limite de tamanho |
+| Áudio de vídeo   | FFmpeg, extração e conversão para Opus   | Áudio OGG/Opus mono                          |
+| Remoção de fundo | rembg (opcional)                         | Imagem com transparência                     |
 
 O pipeline Python já possui processamento de imagem, vídeo e áudio. O formato final de **figurinha com som** será enviado pelo gateway Baileys como uma mensagem especial do WhatsApp, associando a animação WebP ao áudio OGG/Opus. Essa montagem e o envio pelo protocolo Baileys ainda precisam ser implementados; até lá, permanece o comportamento da integração atual.
 
@@ -81,11 +81,11 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 
 **Resumo do progresso atual**
 
-| Etapa | Situação | Escopo |
-|---|---|---|
-| Etapa 1 — Feedback ao usuário | Concluída | Estados de recebimento, processamento, sucesso e falha. |
-| Etapa 2 — Processamento assíncrono | Em andamento | Redis/Celery e Supabase configurados; rota de desenvolvimento publica tarefas de imagem e retorna HTTP 202; validação com worker real ainda pendente. |
-| Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento. |
+| Etapa                               | Situação     | Escopo                                                                                                                                                |
+| ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                               |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery e Supabase configurados; rota de desenvolvimento publica tarefas de imagem e retorna HTTP 202; validação com worker real ainda pendente. |
+| Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                               |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` valida o arquivo, envia o original ao Supabase Storage, publica `process_image` no Celery e retorna HTTP 202 com `job_id` e `task_id`. O worker executa o processamento fora da requisição. A execução ponta a ponta com Redis Cloud e worker real ainda precisa ser validada. O webhook do WhatsApp permanece síncrono e não foi alterado.
 
@@ -124,7 +124,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Criar a organização Supabase independente `PySticker Bot`.
 - [x] Criar o bucket privado `pysticker-media`.
 - [x] Configurar limite de 15 MB por arquivo.
-- [x] Restringir os tipos MIME a `image/*` e `video/mp4`.
+- [x] Restringir os tipos MIME a `image/*`, `video/mp4` e `audio/ogg`.
 - [x] Manter o versionamento de objetos desativado.
 
 **Preparação da integração no código:**
@@ -152,12 +152,12 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Tentar remover os objetos remotos ao final do processamento.
 - [ ] Executar a suíte automatizada após a integração e corrigir eventuais regressões.
 - [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
-- [ ] Validar o fluxo de vídeo com áudio após permitir também o MIME `audio/ogg` no bucket.
+- [ ] Validar o fluxo de vídeo com áudio (MIME `audio/ogg` já habilitado no bucket).
 - [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
 
 A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
 
-**Atenção ao MIME do bucket:** para armazenar áudio, o bucket também precisa permitir `audio/ogg`. A configuração anterior permitia apenas `image/*` e `video/mp4`; atualize a lista de MIME types permitidos no painel do Supabase antes de testar vídeos com áudio.
+**MIME types do bucket:** o bucket `pysticker-media` está configurado para aceitar `image/*`, `video/mp4` e `audio/ogg`, permitindo o armazenamento de imagens, vídeos e áudios extraídos.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
@@ -410,7 +410,6 @@ tests/
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
-- Vídeos com áudio exigem que o bucket permita também o MIME `audio/ogg`; a configuração inicial documentada permite apenas `image/*` e `video/mp4`.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Na futura integração Baileys, proteja a comunicação entre gateway e API e mantenha os arquivos da sessão fora do Git.
@@ -418,7 +417,6 @@ tests/
 - `.make clean` depende do pacote `rembg` e pode exigir recursos adicionais na primeira execução.
 
 Não publique seu arquivo `.env` nem compartilhe tokens de acesso.
-
 
 ## Primeira figurinha gerada com o Supabase Storage
 
@@ -481,4 +479,3 @@ Resposta de aceite (exemplo):
 ```
 
 A resposta HTTP é `202 Accepted`: ela confirma que a tarefa foi publicada na fila, não que a figurinha já foi gerada. Com o worker ativo, o resultado será salvo em `generated/<job_id>/sticker.webp`. Consulte os logs do worker para acompanhar o processamento. A rota aceita somente imagens e comandos `.make` ou `.make clean`; ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
-
