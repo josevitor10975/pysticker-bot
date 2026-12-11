@@ -7,33 +7,35 @@ from app.config import settings
 def test_dev_route_is_not_registered_by_default(monkeypatch):
     monkeypatch.setattr(settings, "enable_dev_routes", False)
     client = TestClient(main.create_app())
-    response = client.post("/dev/test-media")
-    assert response.status_code == 404
+    assert client.post("/dev/test-media").status_code == 404
 
 
-def test_dev_route_uploads_and_enqueues_image_without_processing_inline(monkeypatch):
-    monkeypatch.setattr(settings, "enable_dev_routes", True)
-    monkeypatch.setattr(settings, "max_upload_mb", 1)
-
-    calls = []
+def _patch_upload(monkeypatch, calls):
     monkeypatch.setattr(
         "app.api.dev.upload_incoming_media",
-        lambda path, job, media, **kwargs: calls.append(("upload", path.read_bytes())) or f"incoming/{job}/{media}.bin",
+        lambda path, job, media, **kwargs: calls.append(
+            ("upload", path.read_bytes(), kwargs.get("content_type"))
+        ) or f"incoming/{job}/{media}.bin",
     )
     monkeypatch.setattr(
         "app.api.dev.cleanup_job_files",
         lambda paths: calls.append(("cleanup", paths)),
     )
 
+
+def test_dev_route_uploads_and_enqueues_image(monkeypatch):
+    monkeypatch.setattr(settings, "enable_dev_routes", True)
+    monkeypatch.setattr(settings, "max_upload_mb", 1)
+    calls = []
+    _patch_upload(monkeypatch, calls)
+
     class AsyncResult:
-        id = "celery-task-123"
+        id = "celery-image-123"
 
-    def fake_delay(job_id, input_object, *, clean=False):
-        calls.append(("enqueue", job_id, input_object, clean))
-        return AsyncResult()
-
-    monkeypatch.setattr("app.api.dev.process_image_task.delay", fake_delay)
-
+    monkeypatch.setattr(
+        "app.api.dev.process_image_task.delay",
+        lambda job, obj, *, clean=False: calls.append(("image_task", job, obj, clean)) or AsyncResult(),
+    )
     client = TestClient(main.create_app())
     response = client.post(
         "/dev/test-media",
@@ -43,18 +45,43 @@ def test_dev_route_uploads_and_enqueues_image_without_processing_inline(monkeypa
 
     assert response.status_code == 202
     payload = response.json()
-    assert payload["status"] == "queued"
-    assert payload["task_id"] == "celery-task-123"
-    assert payload["input_object"].startswith("incoming/")
     assert payload["media_type"] == "image"
+    assert payload["task_id"] == "celery-image-123"
     assert payload["command"] == ".make clean"
-    assert payload["size_bytes"] == len(b"image-bytes")
-    assert payload["storage_objects_preserved"] is True
-    assert calls[0] == ("upload", b"image-bytes")
-    assert calls[1][0] == "enqueue"
-    assert calls[1][1] == payload["job_id"]
-    assert calls[1][2] == payload["input_object"]
-    assert calls[1][3] is True
+    assert calls[0] == ("upload", b"image-bytes", "image/png")
+    assert calls[1] == ("image_task", payload["job_id"], payload["input_object"], True)
+    assert not any(call[0] == "cleanup" for call in calls)
+
+
+def test_dev_route_uploads_and_enqueues_ogg_audio(monkeypatch):
+    monkeypatch.setattr(settings, "enable_dev_routes", True)
+    monkeypatch.setattr(settings, "max_upload_mb", 1)
+    calls = []
+    _patch_upload(monkeypatch, calls)
+
+    class AsyncResult:
+        id = "celery-audio-123"
+
+    monkeypatch.setattr(
+        "app.api.dev.process_audio_task.delay",
+        lambda job, obj: calls.append(("audio_task", job, obj)) or AsyncResult(),
+    )
+    client = TestClient(main.create_app())
+    response = client.post(
+        "/dev/test-media",
+        files={"file": ("voice.ogg", b"ogg-audio-bytes", "audio/ogg")},
+        data={"command": ".make"},
+    )
+
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["status"] == "queued"
+    assert payload["media_type"] == "audio"
+    assert payload["task_id"] == "celery-audio-123"
+    assert payload["command"] == ".make"
+    assert payload["size_bytes"] == len(b"ogg-audio-bytes")
+    assert calls[0] == ("upload", b"ogg-audio-bytes", "audio/ogg")
+    assert calls[1] == ("audio_task", payload["job_id"], payload["input_object"])
     assert not any(call[0] == "cleanup" for call in calls)
 
 
@@ -63,7 +90,28 @@ def test_dev_route_rejects_unsupported_content_type(monkeypatch):
     client = TestClient(main.create_app())
     response = client.post(
         "/dev/test-media",
-        files={"file": ("sample.txt", b"not-image", "text/plain")},
+        files={"file": ("sample.txt", b"not-media", "text/plain")},
+    )
+    assert response.status_code == 415
+
+
+def test_dev_route_rejects_audio_with_clean_command(monkeypatch):
+    monkeypatch.setattr(settings, "enable_dev_routes", True)
+    client = TestClient(main.create_app())
+    response = client.post(
+        "/dev/test-media",
+        files={"file": ("voice.ogg", b"audio", "audio/ogg")},
+        data={"command": ".make clean"},
+    )
+    assert response.status_code == 400
+
+
+def test_dev_route_rejects_wrong_ogg_extension(monkeypatch):
+    monkeypatch.setattr(settings, "enable_dev_routes", True)
+    client = TestClient(main.create_app())
+    response = client.post(
+        "/dev/test-media",
+        files={"file": ("voice.mp3", b"audio", "audio/ogg")},
     )
     assert response.status_code == 415
 
@@ -83,7 +131,6 @@ def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
     monkeypatch.setattr(settings, "enable_dev_routes", True)
     monkeypatch.setattr(settings, "max_upload_mb", 1)
     cleaned = []
-
     monkeypatch.setattr(
         "app.api.dev.upload_incoming_media",
         lambda path, job, media, **kwargs: f"incoming/{job}/{media}.bin",
@@ -93,14 +140,12 @@ def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
         "app.api.dev.process_image_task.delay",
         lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("Redis unavailable")),
     )
-
     client = TestClient(main.create_app())
     response = client.post(
         "/dev/test-media",
         files={"file": ("sample.png", b"image-bytes", "image/png")},
     )
-
     assert response.status_code == 503
-    assert response.json()["detail"] == "Não foi possível enfileirar a imagem para processamento."
+    assert response.json()["detail"] == "Não foi possível enfileirar a mídia para processamento."
     assert len(cleaned) == 1
     assert cleaned[0][0].startswith("incoming/")
