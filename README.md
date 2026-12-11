@@ -124,7 +124,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Criar a organização Supabase independente `PySticker Bot`.
 - [x] Criar o bucket privado `pysticker-media`.
 - [x] Configurar limite de 15 MB por arquivo.
-- [x] Restringir os tipos MIME a `image/*` e `video/mp4`.
+- [x] Configurar os tipos MIME permitidos como `image/*`, `video/mp4` e `audio/ogg`.
 - [x] Manter o versionamento de objetos desativado.
 
 **Preparação da integração no código:**
@@ -152,12 +152,12 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Tentar remover os objetos remotos ao final do processamento.
 - [ ] Executar a suíte automatizada após a integração e corrigir eventuais regressões.
 - [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
-- [ ] Validar o fluxo de vídeo com áudio após permitir também o MIME `audio/ogg` no bucket.
+- [ ] Validar ponta a ponta o fluxo de vídeo com áudio, incluindo extração, armazenamento e entrega do OGG/Opus.
 - [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
 
 A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
 
-**Atenção ao MIME do bucket:** para armazenar áudio, o bucket também precisa permitir `audio/ogg`. A configuração anterior permitia apenas `image/*` e `video/mp4`; atualize a lista de MIME types permitidos no painel do Supabase antes de testar vídeos com áudio.
+**MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código de `app/services/storage_service.py` já identifica a saída de áudio como `audio.ogg` e envia o `Content-Type: audio/ogg`. A aceitação do formato está configurada; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
@@ -410,7 +410,7 @@ tests/
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
-- Vídeos com áudio exigem que o bucket permita também o MIME `audio/ogg`; a configuração inicial documentada permite apenas `image/*` e `video/mp4`.
+- O bucket `pysticker-media` já permite `audio/ogg`, além de `image/*` e `video/mp4`; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Na futura integração Baileys, proteja a comunicação entre gateway e API e mantenha os arquivos da sessão fora do Git.
