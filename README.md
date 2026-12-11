@@ -494,7 +494,7 @@ Com a API iniciada em `http://127.0.0.1:8000`, configure no Postman:
 
 O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/` e publica a tarefa correspondente ao tipo de mídia, contendo somente identificadores, caminho do objeto e, para imagens, a opção `clean`; os bytes nunca passam pelo Redis. Imagens são processadas por `app.tasks.media.process_image` e áudios OGG/Opus por `app.tasks.media.process_audio`, que normaliza o áudio para Opus mono com duração máxima de 10 segundos e salva `generated/<job_id>/audio.ogg`. Em caso de falha ao publicar a tarefa, a rota tenta remover o objeto enviado e responde HTTP 503.
 
-Resposta de aceite (exemplo):
+Resposta de aceite (exemplo para áudio; para imagem, `media_type` será `image`):
 
 ```json
 {
@@ -503,7 +503,7 @@ Resposta de aceite (exemplo):
   "job_id": "<identificador>",
   "task_id": "<identificador-celery>",
   "input_object": "incoming/<job_id>/<media_id>.bin",
-  "media_type": "image ou audio",
+  "media_type": "audio",
   "command": ".make",
   "size_bytes": 12345,
   "storage_objects_preserved": true
