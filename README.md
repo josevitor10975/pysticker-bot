@@ -172,20 +172,22 @@ A implementação está presente em `app/api/whatsapp_webhook.py` e `app/service
 A associação entre a mensagem e o objeto remoto continua no dicionário Python `PENDING_MEDIA`, com expiração de 10 minutos. Reiniciar a API apaga essas associações. A limpeza automática de arquivos abandonados antes de receber `.make` permanece pendente.
 Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
 
-**Tarefa Celery inicial (imagem):**
+**Tarefas Celery de mídia:**
 
-- [x] Criar `app/tasks/media.py` com a tarefa `app.tasks.media.process_image`.
+- [x] Criar `app.tasks.media.process_image` para baixar imagens do Storage, gerar WebP e salvar o resultado em `generated/`.
+- [x] Criar `app.tasks.media.process_audio` para baixar OGG/Opus, normalizar para Opus mono (até 10 segundos) e salvar `generated/<job_id>/audio.ogg`.
+- [x] Validar e enfileirar imagens e áudios OGG/Opus separadamente em `POST /dev/test-media`.
 - [x] Receber somente `job_id`, `input_object` e a opção `clean`; validar o escopo `incoming/<job_id>/`.
 - [x] Baixar a imagem do Supabase para um diretório temporário do worker.
 - [x] Reutilizar `process_media()` para gerar a figurinha WebP.
 - [x] Enviar o resultado para `generated/<job_id>/sticker.webp`.
 - [x] Registrar a tarefa em `app/celery_app.py` e adicionar testes unitários.
-- [ ] Executar a suíte completa localmente e corrigir eventuais regressões.
+- [ ] Executar a suíte completa localmente e corrigir eventuais regressões, incluindo os novos testes de áudio.
 - [x] Validar `POST /dev/test-media` com Redis Cloud e worker real, confirmando o download do original e o upload de `sticker.webp` no Supabase Storage.
 - [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
 - [ ] Expandir as tarefas para vídeos, extração de áudio e entrega dos resultados ao WhatsApp.
 
-A rota de desenvolvimento publica a tarefa Celery e retorna HTTP 202 sem aguardar o processamento. Em 09/12/2026, a execução real com Redis Cloud e worker foi validada: `app.tasks.media.process_image` baixou o arquivo de `incoming/`, gerou `sticker.webp`, salvou em `generated/` e terminou com `status: processed` em aproximadamente 4,51 segundos. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
+A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. O fluxo de imagem foi validado com Redis Cloud e worker real em 09/12/2026. O novo fluxo de áudio OGG/Opus foi implementado e possui testes automatizados adicionados, mas ainda aguarda execução local e validação com Redis Cloud, worker e Supabase reais. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
 #### 2.3 — Armazenamento temporário no Redis
 
@@ -472,9 +474,9 @@ generated/
 
 **Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. A integração com Baileys também permanece pendente.
 
-## Teste manual de imagem pelo Postman (somente desenvolvimento)
+## Teste manual de imagem e áudio pelo Postman (somente desenvolvimento)
 
-A API oferece uma rota auxiliar para validar o **upload e o enfileiramento** de imagens sem WhatsApp e sem Baileys. Ela não processa a mídia durante a requisição nem envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
+A API oferece uma rota auxiliar para validar o **upload e o enfileiramento** de imagens e áudios OGG/Opus sem WhatsApp e sem Baileys. Ela não processa a mídia durante a requisição nem envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
 
 ```env
 ENABLE_DEV_ROUTES=true
@@ -487,10 +489,10 @@ Com a API iniciada em `http://127.0.0.1:8000`, configure no Postman:
 - Método: `POST`
 - URL: `http://127.0.0.1:8000/dev/test-media`
 - Body: `form-data`
-- Campo `file`: tipo **File**, selecione uma imagem JPEG, PNG, WebP ou GIF.
-- Campo `command`: tipo **Text**, valor `.make` (ou `.make clean`, se a remoção de fundo estiver habilitada).
+- Campo `file`: tipo **File**. Aceita imagens JPEG, PNG, WebP e GIF (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) ou áudio OGG/Opus (`audio/ogg`, extensão `.ogg`).
+- Campo `command`: tipo **Text**, valor `.make`. Para imagens, também aceita `.make clean`; áudio não aceita remoção de fundo.
 
-O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/` e publica uma tarefa Celery contendo somente `job_id`, caminho do objeto e opção `clean`; os bytes da imagem permanecem no Supabase Storage e não passam pelo Redis. Em caso de sucesso, o objeto original permanece no bucket para o worker. Se a publicação falhar, a rota tenta remover o objeto enviado e responde com erro HTTP 503.
+O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/` e publica a tarefa correspondente ao tipo de mídia, contendo somente identificadores, caminho do objeto e, para imagens, a opção `clean`; os bytes nunca passam pelo Redis. Imagens são processadas por `app.tasks.media.process_image` e áudios OGG/Opus por `app.tasks.media.process_audio`, que normaliza o áudio para Opus mono com duração máxima de 10 segundos e salva `generated/<job_id>/audio.ogg`. Em caso de falha ao publicar a tarefa, a rota tenta remover o objeto enviado e responde HTTP 503.
 
 Resposta de aceite (exemplo):
 
@@ -501,11 +503,11 @@ Resposta de aceite (exemplo):
   "job_id": "<identificador>",
   "task_id": "<identificador-celery>",
   "input_object": "incoming/<job_id>/<media_id>.bin",
-  "media_type": "image",
+  "media_type": "image ou audio",
   "command": ".make",
   "size_bytes": 12345,
   "storage_objects_preserved": true
 }
 ```
 
-A resposta HTTP é `202 Accepted`: ela confirma que a tarefa foi publicada na fila, não que a figurinha já foi gerada. Com o worker ativo, o resultado será salvo em `generated/<job_id>/sticker.webp`. Consulte os logs do worker para acompanhar o processamento. A rota aceita somente imagens e comandos `.make` ou `.make clean`; ela não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
+A resposta HTTP é `202 Accepted`: confirma que a tarefa foi publicada na fila, não que o processamento terminou. Para imagens, o resultado é `generated/<job_id>/sticker.webp`; para áudio, `generated/<job_id>/audio.ogg`. Consulte os logs do worker para acompanhar a execução. A rota não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
