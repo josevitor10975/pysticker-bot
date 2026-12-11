@@ -1,8 +1,8 @@
-import tempfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.celery_app import celery_app
+from app.services.audio_processor import normalize_audio
 from app.services.media_pipeline import process_media
 from app.services.storage_service import (
     download_incoming_media,
@@ -25,21 +25,14 @@ def _validate_job_input(job_id: str, input_object: str) -> None:
 
 @celery_app.task(name="app.tasks.media.process_image")
 def process_image_task(job_id: str, input_object: str, *, clean: bool = False) -> dict:
-    """Process an image from Supabase Storage and persist its WebP result.
-
-    Only identifiers and object paths travel through Redis. Media bytes stay
-    in Supabase Storage and are downloaded to a temporary worker directory.
-    """
+    """Process an image from Supabase Storage and persist its WebP result."""
     _validate_job_input(job_id, input_object)
 
     with TemporaryDirectory(prefix=f"pysticker-worker-{job_id[:8]}-") as temp_dir:
         source_path = Path(temp_dir) / "source.bin"
         download_incoming_media(input_object, source_path)
-
         result = process_media(source_path, "image", clean=clean)
-        output_object = upload_generated_media(
-            result.sticker_path, job_id, "sticker"
-        )
+        output_object = upload_generated_media(result.sticker_path, job_id, "sticker")
 
     return {
         "status": "processed",
@@ -48,4 +41,25 @@ def process_image_task(job_id: str, input_object: str, *, clean: bool = False) -
         "input_object": input_object,
         "output_object": output_object,
         "clean": clean,
+    }
+
+
+@celery_app.task(name="app.tasks.media.process_audio")
+def process_audio_task(job_id: str, input_object: str) -> dict:
+    """Normalize an OGG audio upload to mono Opus and persist it in Storage."""
+    _validate_job_input(job_id, input_object)
+
+    with TemporaryDirectory(prefix=f"pysticker-audio-worker-{job_id[:8]}-") as temp_dir:
+        source_path = Path(temp_dir) / "source.ogg"
+        normalized_path = Path(temp_dir) / "audio.ogg"
+        download_incoming_media(input_object, source_path)
+        normalize_audio(source_path, normalized_path)
+        output_object = upload_generated_media(normalized_path, job_id, "audio")
+
+    return {
+        "status": "processed",
+        "job_id": job_id,
+        "media_type": "audio",
+        "input_object": input_object,
+        "output_object": output_object,
     }
