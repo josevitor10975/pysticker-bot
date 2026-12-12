@@ -90,8 +90,44 @@ def test_media_tasks_reject_invalid_object_scope(job_id, input_object):
         media.process_image_task.apply(args=[job_id, input_object]).get(propagate=True)
     with pytest.raises(ValueError):
         media.process_audio_task.apply(args=[job_id, input_object]).get(propagate=True)
+        media.process_video_task.apply(args=[job_id, input_object]).get(propagate=True)
 
 
 def test_media_tasks_have_expected_celery_names():
     assert media.process_image_task.name == "app.tasks.media.process_image"
     assert media.process_audio_task.name == "app.tasks.media.process_audio"
+    assert media.process_video_task.name == "app.tasks.media.process_video"
+
+def test_process_video_task_persists_sticker_and_optional_audio(monkeypatch):
+    calls = []
+    sticker = Path('sticker.webp')
+    audio = Path('audio.ogg')
+    def download(obj, dest):
+        calls.append(('download', obj))
+        Path(dest).write_bytes(b'video')
+    def process(source, kind):
+        calls.append(('process', kind, Path(source).read_bytes()))
+        return type('Result', (), {'sticker_path': sticker, 'audio_path': audio, 'animated': True})()
+    def upload(path, job, kind):
+        calls.append(('upload', path, job, kind))
+        return f'generated/{job}/' + ('sticker.webp' if kind == 'sticker' else 'audio.ogg')
+    monkeypatch.setattr(media, 'download_incoming_media', download)
+    monkeypatch.setattr(media, 'process_media', process)
+    monkeypatch.setattr(media, 'upload_generated_media', upload)
+    result = media.process_video_task.apply(args=['job-123', 'incoming/job-123/source.bin']).get()
+    assert result['media_type'] == 'video'
+    assert result['output_object'] == 'generated/job-123/sticker.webp'
+    assert result['audio_object'] == 'generated/job-123/audio.ogg'
+    assert result['animated'] is True
+    assert calls[1] == ('process', 'video', b'video')
+    assert calls[2] == ('upload', sticker, 'job-123', 'sticker')
+    assert calls[3] == ('upload', audio, 'job-123', 'audio')
+
+def test_process_video_task_without_audio(monkeypatch):
+    monkeypatch.setattr(media, 'download_incoming_media', lambda obj, dest: Path(dest).write_bytes(b'video'))
+    monkeypatch.setattr(media, 'process_media', lambda source, kind: type('Result', (), {'sticker_path': Path('sticker.webp'), 'audio_path': None, 'animated': True})())
+    uploads = []
+    monkeypatch.setattr(media, 'upload_generated_media', lambda path, job, kind: uploads.append(kind) or f'generated/{job}/sticker.webp')
+    result = media.process_video_task.apply(args=['job-123', 'incoming/job-123/source.bin']).get()
+    assert result['audio_object'] is None
+    assert uploads == ['sticker']
