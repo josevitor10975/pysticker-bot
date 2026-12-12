@@ -205,14 +205,15 @@ Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baile
 - [x] Fazer a rota de desenvolvimento chamar esse serviço, preservando o comportamento HTTP 202.
 - [x] Manter o processamento de imagem, áudio e vídeo nas tarefas Celery já validadas.
 - [x] Atualizar os testes da rota para validar a integração com o serviço compartilhado.
-- [ ] Criar testes unitários dedicados para o serviço `media_intake.py`.
+- [x] Criar `tests/test_media_intake.py` com testes unitários dedicados ao serviço.
+- [x] Cobrir seleção das tarefas de imagem, áudio e vídeo, opções de comando, validações de MIME/extensão/tamanho, arquivos ausentes ou vazios e falhas de Storage, enfileiramento e limpeza.
 - [x] Manter a rota de desenvolvimento desabilitada por padrão e restrita a diagnóstico/regressão.
 
-**Validação automatizada:** a suíte local foi executada após a refatoração, com **57 testes aprovados**. Essa execução valida a suíte existente, mas ainda não substitui testes unitários dedicados ao serviço de intake.
+**Validação automatizada:** os testes unitários dedicados foram adicionados ao repositório. A execução local da nova suíte ainda está pendente; portanto, a criação dos testes não deve ser interpretada como aprovação de execução. A última evidência registrada antes dessa inclusão foi de **57 testes aprovados**.
 
-**Validação manual pendente:** repetir pelo Postman o envio de uma mídia após a extração do serviço, confirmando que a rota atualizada retorna HTTP 202 e publica a tarefa esperada no Celery.
+**Validação manual pendente:** repetir pelo Postman o envio de imagem, áudio e vídeo após a extração do serviço, com Redis Cloud e worker ativos, confirmando HTTP 202 e a publicação/execução da tarefa correspondente.
 
-**Critério de conclusão:** a estrutura compartilhada está implementada e a suíte existente passou. A conclusão integral deste passo depende dos testes dedicados do serviço e da regressão manual pelo Postman; a futura entrada Baileys deverá consumir esse mesmo núcleo.
+**Critério de conclusão:** a estrutura compartilhada e os testes unitários estão implementados. O fechamento deste passo depende de executar a suíte atualizada e realizar a regressão manual pelo Postman; a futura entrada Baileys deverá consumir esse mesmo núcleo.
 
 #### 2.4 — Definir o contrato interno e os metadados dos jobs
 
