@@ -63,3 +63,29 @@ def process_audio_task(job_id: str, input_object: str) -> dict:
         "input_object": input_object,
         "output_object": output_object,
     }
+
+@celery_app.task(name="app.tasks.media.process_video")
+def process_video_task(job_id: str, input_object: str) -> dict:
+    """Create an animated WebP sticker and optionally persist extracted audio."""
+    _validate_job_input(job_id, input_object)
+
+    with TemporaryDirectory(prefix=f"pysticker-video-worker-{job_id[:8]}-") as temp_dir:
+        source_path = Path(temp_dir) / "source.mp4"
+        download_incoming_media(input_object, source_path)
+        result = process_media(source_path, "video")
+        sticker_object = upload_generated_media(result.sticker_path, job_id, "sticker")
+        audio_object = (
+            upload_generated_media(result.audio_path, job_id, "audio")
+            if result.audio_path is not None
+            else None
+        )
+
+    return {
+        "status": "processed",
+        "job_id": job_id,
+        "media_type": "video",
+        "input_object": input_object,
+        "output_object": sticker_object,
+        "animated": True,
+        "audio_object": audio_object,
+    }
