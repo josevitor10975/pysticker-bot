@@ -69,7 +69,8 @@ def test_enqueue_media_uploads_and_dispatches_the_matching_task(
     assert len(uploaded) == 1
     assert uploaded[0]["path"] == path
     assert uploaded[0]["content_type"] == content_type
-    assert task_calls == [(result["job_id"], result["input_object"], {})]
+    expected_kwargs = {"clean": False} if media_type == "image" else {}
+    assert task_calls == [(result["job_id"], result["input_object"], expected_kwargs)]
     assert cleaned == []
 
 
