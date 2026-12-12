@@ -27,7 +27,7 @@ async def test_media(
     file: UploadFile = File(...),
     command: str = Form(default=".make"),
 ):
-    """Validate and enqueue image or OGG audio; processing happens in Celery."""
+    """Validate and enqueue image, OGG audio, or MP4 video for Celery processing."""
     content_type = (file.content_type or "").lower()
     if content_type in ALLOWED_IMAGE_TYPES:
         media_type = "image"
