@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.commands.parser import CommandParseError, MakeCommand, parse_command
 from app.config import settings
 from app.services.storage_service import cleanup_job_files, upload_incoming_media
-from app.tasks.media import process_audio_task, process_image_task
+from app.tasks.media import process_audio_task, process_image_task, process_video_task
 
 router = APIRouter(prefix="/dev", tags=["development"])
 logger = logging.getLogger(__name__)
@@ -18,6 +18,8 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 ALLOWED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 ALLOWED_AUDIO_TYPES = {"audio/ogg"}
 ALLOWED_AUDIO_SUFFIXES = {".ogg"}
+ALLOWED_VIDEO_TYPES = {"video/mp4"}
+ALLOWED_VIDEO_SUFFIXES = {".mp4"}
 
 
 @router.post("/test-media", status_code=202)
@@ -33,10 +35,13 @@ async def test_media(
     elif content_type in ALLOWED_AUDIO_TYPES:
         media_type = "audio"
         allowed_suffixes = ALLOWED_AUDIO_SUFFIXES
+    elif content_type in ALLOWED_VIDEO_TYPES:
+        media_type = "video"
+        allowed_suffixes = ALLOWED_VIDEO_SUFFIXES
     else:
         raise HTTPException(
             status_code=415,
-            detail="Envie uma imagem JPEG, PNG, WebP ou GIF, ou um áudio OGG/Opus.",
+            detail="Envie uma imagem JPEG, PNG, WebP ou GIF, um áudio OGG/Opus ou um vídeo MP4.",
         )
 
     try:
@@ -49,13 +54,13 @@ async def test_media(
     normalized_command = command.strip().lower()
     if normalized_command not in {".make", ".make clean"}:
         raise HTTPException(status_code=400, detail="Neste teste, use .make ou .make clean.")
-    if media_type == "audio" and parsed_command.remove_background:
+    if media_type != "image" and parsed_command.remove_background:
         raise HTTPException(
             status_code=400,
-            detail=".make clean funciona somente com imagens; use .make para áudio OGG.",
+            detail=".make clean funciona somente com imagens.",
         )
 
-    fallback_name = "upload.ogg" if media_type == "audio" else "upload.png"
+    fallback_name = {"audio": "upload.ogg", "video": "upload.mp4"}.get(media_type, "upload.png")
     original_name = Path(file.filename or fallback_name).name
     suffix = Path(original_name).suffix.lower()
     if suffix not in allowed_suffixes:
@@ -96,8 +101,12 @@ async def test_media(
             object_paths.append(incoming_object)
 
         # Only identifiers and the Storage path travel through Redis; media bytes stay in Storage.
-        task = process_audio_task if media_type == "audio" else process_image_task
-        task_kwargs = {} if media_type == "audio" else {"clean": parsed_command.remove_background}
+        task = {
+            "image": process_image_task,
+            "audio": process_audio_task,
+            "video": process_video_task,
+        }[media_type]
+        task_kwargs = {"clean": parsed_command.remove_background} if media_type == "image" else {}
         async_result = await run_in_threadpool(
             task.delay,
             job_id,
