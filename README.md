@@ -157,7 +157,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 
 A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
 
-**MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código de `app/services/storage_service.py` já identifica a saída de áudio como `audio.ogg` e envia o `Content-Type: audio/ogg`. A aceitação do formato está configurada; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
+**MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código de `app/services/storage_service.py` identifica as saídas `sticker.webp` (`image/webp`) e `audio.ogg` (`audio/ogg`). A aceitação de MP4 está configurada; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
