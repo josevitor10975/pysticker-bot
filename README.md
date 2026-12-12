@@ -84,7 +84,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage e execuções reais de `process_image` e `process_audio` validadas; integração do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage e execuções reais de `process_image`, `process_audio` e `process_video` validadas; integração do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` recebeu uma imagem, armazenou o original no Supabase Storage, publicou `process_image` no Celery e retornou HTTP 202 com `job_id` e `task_id`. O worker real, conectado ao Redis Cloud, recebeu a tarefa, baixou o original de `incoming/`, gerou `sticker.webp` e enviou o resultado para `generated/`. O Celery registrou `status: processed` em aproximadamente 4,51 segundos. Essa execução valida o processamento assíncrono da rota de desenvolvimento até o Storage; o webhook do WhatsApp permanece síncrono e ainda não foi integrado a esse fluxo.
@@ -152,7 +152,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Tentar remover os objetos remotos ao final do processamento.
 - [ ] Executar a suíte automatizada após a integração e corrigir eventuais regressões.
 - [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
-- [ ] Validar ponta a ponta o fluxo de vídeo com áudio, incluindo extração, armazenamento e entrega do OGG/Opus.
+- [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.\n- [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
 - [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
 
 A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
@@ -175,8 +175,8 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 **Tarefas Celery de mídia:**
 
 - [x] Criar `app.tasks.media.process_image` para baixar imagens do Storage, gerar WebP e salvar o resultado em `generated/`.
-- [x] Criar `app.tasks.media.process_audio` para baixar OGG/Opus, normalizar para Opus mono (até 10 segundos) e salvar `generated/<job_id>/audio.ogg`.
-- [x] Validar e enfileirar imagens e áudios OGG/Opus separadamente em `POST /dev/test-media`.
+- [x] Criar `app.tasks.media.process_audio` para baixar OGG/Opus, normalizar para Opus mono (até 10 segundos) e salvar `generated/<job_id>/audio.ogg`.\n- [x] Criar `app.tasks.media.process_video` para baixar MP4, gerar WebP animado e salvar o áudio extraído quando presente.
+- [x] Validar e enfileirar imagens, áudios OGG/Opus e vídeos MP4 separadamente em `POST /dev/test-media`.
 - [x] Receber somente `job_id`, `input_object` e a opção `clean`; validar o escopo `incoming/<job_id>/`.
 - [x] Baixar a imagem do Supabase para um diretório temporário do worker.
 - [x] Reutilizar `process_media()` para gerar a figurinha WebP.
@@ -185,9 +185,9 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 - [ ] Executar a suíte completa localmente e corrigir eventuais regressões, incluindo os novos testes de áudio.
 - [x] Validar `POST /dev/test-media` com Redis Cloud e worker real, confirmando o download do original e o upload de `sticker.webp` no Supabase Storage.
 - [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
-- [ ] Expandir as tarefas para vídeos, extração de áudio e entrega dos resultados ao WhatsApp.
+- [x] Expandir as tarefas Celery para vídeos MP4, geração de WebP animado e extração/armazenamento opcional de áudio.\n- [ ] Integrar a entrega dos resultados ao WhatsApp.
 
-A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. O fluxo de imagem foi validado com Redis Cloud e worker real em 09/12/2026. O fluxo de áudio OGG/Opus foi validado em 11/12/2026 com Redis Cloud, worker real e Supabase Storage: a tarefa `process_audio` concluiu em aproximadamente 4,67 segundos e salvou o resultado em `generated/<job_id>/audio.ogg`. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
+A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. Imagem foi validada em 09/12/2026; áudio OGG/Opus e vídeo MP4 foram validados em 11/12/2026 com Redis Cloud, worker real e Supabase Storage. A execução de vídeo gerou `sticker.webp` e `audio.ogg` em aproximadamente 27,67 segundos. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
 #### 2.3 — Armazenamento temporário no Redis
 
@@ -264,7 +264,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image` e `app.tasks.media.process_audio` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e com áudio OGG/Opus em 11/12/2026. O suporte a vídeo MP4 foi implementado na rota e no Celery, mas ainda aguarda validação com um arquivo real. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e áudio OGG/Opus e vídeo MP4 em 11/12/2026. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -407,12 +407,12 @@ tests/
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
-- A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Imagem e áudio foram validados com worker real; o fluxo de vídeo está implementado e aguarda teste integrado. O webhook ainda não foi integrado ao fluxo assíncrono.
+- A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
 - O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
-- O bucket `pysticker-media` já permite `audio/ogg`, além de `image/*` e `video/mp4`; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
+- O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento do vídeo e do áudio extraído foram validados pela rota de desenvolvimento. A entrega pelo WhatsApp permanece pendente.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - Na futura integração Baileys, proteja a comunicação entre gateway e API e mantenha os arquivos da sessão fora do Git.
@@ -509,6 +509,49 @@ generated/
 **Conclusão:** o fluxo assíncrono de áudio está validado do recebimento e enfileiramento até o download, processamento e armazenamento do resultado. O mesmo `job_id` identifica o objeto original e o resultado gerado. O Redis transporta a tarefa e seus metadados; os bytes permanecem no Supabase Storage.
 
 **Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. A integração com Baileys também permanece pendente.
+
+
+## Validação do processamento assíncrono de vídeo MP4
+
+**Validado em 11/12/2026:** execução real da tarefa de vídeo com Redis Cloud, Celery Worker 5.7.0 e Supabase Storage, iniciada pela rota de desenvolvimento `POST /dev/test-media`.
+
+A API recebeu o arquivo MP4 e respondeu HTTP `202 Accepted`, confirmando o enfileiramento sem aguardar o processamento.
+
+**Identificadores e dados da execução:**
+
+- Job ID: `2ebef8df7d5d417099edf15d2c100aa9`.
+- Celery task ID: `6839fdcd-1956-4ede-a44f-33861a2e8a8e`.
+- Tipo de mídia: `video`.
+- Comando: `.make`.
+- Tamanho recebido: 525.518 bytes.
+- Tempo de execução do worker: aproximadamente **27,67 segundos**.
+- Estado final do Celery: `succeeded`.
+
+**Evidências dos logs do worker:**
+
+1. Worker Celery 5.7.0 conectado ao Redis Cloud e pronto.
+2. Tarefa `app.tasks.media.process_video` recebida com o task ID acima.
+3. Download do original em `incoming/2ebef8df7d5d417099edf15d2c100aa9/6fe25ce7ef0a4bc994d456d055bd42c6.bin`, com resposta HTTP 200.
+4. Geração e upload da figurinha animada `sticker.webp`, com resposta HTTP 200.
+5. Extração do áudio do vídeo e upload de `audio.ogg`, com resposta HTTP 200.
+6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, `animated: true`, o caminho do WebP e o caminho do OGG.
+
+**Estrutura confirmada no bucket privado `pysticker-media`:**
+
+```text
+incoming/
+└── 2ebef8df7d5d417099edf15d2c100aa9/
+    └── 6fe25ce7ef0a4bc994d456d055bd42c6.bin
+
+generated/
+└── 2ebef8df7d5d417099edf15d2c100aa9/
+    ├── sticker.webp
+    └── audio.ogg
+```
+
+**Conclusão:** o processamento assíncrono de vídeo MP4 está validado pela rota de desenvolvimento, desde o aceite e armazenamento do original até a geração e persistência da figurinha animada e do áudio extraído. Os logs comprovam download e uploads com HTTP 200 e conclusão bem-sucedida da tarefa pelo Celery.
+
+**Fora do escopo desta evidência:** o webhook ainda não publica tarefas nesse fluxo e não foi validado o envio do WebP animado ou do áudio ao WhatsApp. A integração com Baileys também permanece pendente.
 
 ## Teste manual de imagem e áudio pelo Postman (somente desenvolvimento)
 
