@@ -195,14 +195,21 @@ A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de míd
 
 Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baileys devem reutilizar o mesmo serviço Python. Assim, validação, armazenamento e publicação de tarefas não serão duplicados.
 
-- [ ] Revisar o fluxo atual de `POST /dev/test-media`.
-- [ ] Extrair para um serviço de aplicação a validação da mídia, o upload para `incoming/<job_id>/` e a publicação da tarefa Celery.
-- [ ] Fazer a rota de desenvolvimento chamar esse serviço, preservando o comportamento HTTP 202.
-- [ ] Manter o processamento de imagem, áudio e vídeo nas tarefas Celery já validadas.
-- [ ] Criar testes para o serviço compartilhado e para a rota de desenvolvimento.
-- [ ] Manter a rota de desenvolvimento desabilitada por padrão e restrita a diagnóstico/regressão.
+**Implementação registrada:** o serviço `app/services/media_intake.py` centraliza a validação da mídia e do comando, o upload do original para `incoming/<job_id>/`, a seleção da tarefa Celery e o enfileiramento. A rota `POST /dev/test-media` delega esse fluxo ao serviço e preserva a resposta HTTP 202. As tarefas Celery de imagem, áudio e vídeo permanecem como responsáveis pelo processamento.
 
-**Critério de conclusão:** Postman e a futura entrada de produção utilizam o mesmo núcleo de recebimento e enfileiramento.
+- [x] Revisar o fluxo atual de `POST /dev/test-media`.
+- [x] Extrair para `app/services/media_intake.py` a validação da mídia, o upload para `incoming/<job_id>/` e a publicação da tarefa Celery.
+- [x] Fazer a rota de desenvolvimento chamar esse serviço, preservando o comportamento HTTP 202.
+- [x] Manter o processamento de imagem, áudio e vídeo nas tarefas Celery já validadas.
+- [x] Atualizar os testes da rota para validar a integração com o serviço compartilhado.
+- [ ] Criar testes unitários dedicados para o serviço `media_intake.py`.
+- [x] Manter a rota de desenvolvimento desabilitada por padrão e restrita a diagnóstico/regressão.
+
+**Validação automatizada:** a suíte local foi executada após a refatoração, com **57 testes aprovados**. Essa execução valida a suíte existente, mas ainda não substitui testes unitários dedicados ao serviço de intake.
+
+**Validação manual pendente:** repetir pelo Postman o envio de uma mídia após a extração do serviço, confirmando que a rota atualizada retorna HTTP 202 e publica a tarefa esperada no Celery.
+
+**Critério de conclusão:** a estrutura compartilhada está implementada e a suíte existente passou. A conclusão integral deste passo depende dos testes dedicados do serviço e da regressão manual pelo Postman; a futura entrada Baileys deverá consumir esse mesmo núcleo.
 
 #### 2.4 — Definir o contrato interno e os metadados dos jobs
 
@@ -484,6 +491,7 @@ app/                         # Backend Python atual
 │   ├── audio_processor.py
 │   ├── background_remover.py
 │   ├── image_processor.py
+│   ├── media_intake.py
 │   ├── media_pipeline.py
 │   └── video_processor.py
 ├── services/storage_service.py
