@@ -12,13 +12,13 @@ def test_dev_route_is_not_registered_by_default(monkeypatch):
 
 def _patch_upload(monkeypatch, calls):
     monkeypatch.setattr(
-        "app.api.dev.upload_incoming_media",
+        "app.services.media_intake.upload_incoming_media",
         lambda path, job, media, **kwargs: calls.append(
             ("upload", path.read_bytes(), kwargs.get("content_type"))
         ) or f"incoming/{job}/{media}.bin",
     )
     monkeypatch.setattr(
-        "app.api.dev.cleanup_job_files",
+        "app.services.media_intake.cleanup_job_files",
         lambda paths: calls.append(("cleanup", paths)),
     )
 
@@ -33,7 +33,7 @@ def test_dev_route_uploads_and_enqueues_image(monkeypatch):
         id = "celery-image-123"
 
     monkeypatch.setattr(
-        "app.api.dev.process_image_task.delay",
+        "app.services.media_intake.process_image_task.delay",
         lambda job, obj, *, clean=False: calls.append(("image_task", job, obj, clean)) or AsyncResult(),
     )
     client = TestClient(main.create_app())
@@ -63,7 +63,7 @@ def test_dev_route_uploads_and_enqueues_ogg_audio(monkeypatch):
         id = "celery-audio-123"
 
     monkeypatch.setattr(
-        "app.api.dev.process_audio_task.delay",
+        "app.services.media_intake.process_audio_task.delay",
         lambda job, obj: calls.append(("audio_task", job, obj)) or AsyncResult(),
     )
     client = TestClient(main.create_app())
@@ -93,7 +93,7 @@ def test_dev_route_uploads_and_enqueues_mp4_video(monkeypatch):
     _patch_upload(monkeypatch, calls)
     class AsyncResult:
         id = 'celery-video-123'
-    monkeypatch.setattr('app.api.dev.process_video_task.delay', lambda job, obj: calls.append(('video_task', job, obj)) or AsyncResult())
+    monkeypatch.setattr('app.services.media_intake.process_video_task.delay', lambda job, obj: calls.append(('video_task', job, obj)) or AsyncResult())
     client = TestClient(main.create_app())
     response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4-video-bytes', 'video/mp4')}, data={'command': '.make'})
     assert response.status_code == 202
@@ -164,12 +164,12 @@ def test_dev_route_cleans_uploaded_object_when_queue_publish_fails(monkeypatch):
     monkeypatch.setattr(settings, "max_upload_mb", 1)
     cleaned = []
     monkeypatch.setattr(
-        "app.api.dev.upload_incoming_media",
+        "app.services.media_intake.upload_incoming_media",
         lambda path, job, media, **kwargs: f"incoming/{job}/{media}.bin",
     )
-    monkeypatch.setattr("app.api.dev.cleanup_job_files", cleaned.append)
+    monkeypatch.setattr("app.services.media_intake.cleanup_job_files", cleaned.append)
     monkeypatch.setattr(
-        "app.api.dev.process_image_task.delay",
+        "app.services.media_intake.process_image_task.delay",
         lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("Redis unavailable")),
     )
     client = TestClient(main.create_app())
