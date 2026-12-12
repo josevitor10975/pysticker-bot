@@ -84,10 +84,10 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage e execuções reais de `process_image`, `process_audio` e `process_video` validadas; integração do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py` validados; integração assíncrona do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
-**Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem (09/12/2026), áudio OGG/Opus e vídeo MP4 (11/12/2026). Nas três execuções, a API armazenou o original no Supabase Storage, publicou a tarefa Celery e retornou HTTP 202; o worker real, conectado ao Redis Cloud, baixou os arquivos, executou os pipelines correspondentes e persistiu os resultados em `generated/<job_id>/`. No teste de vídeo, foram gerados `sticker.webp` e `audio.ogg`. Essas evidências validam o processamento assíncrono pela rota de desenvolvimento até o Storage. O webhook da WhatsApp Cloud API, por outro lado, continua síncrono e ainda não publica tarefas nesse fluxo.
+**Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. A suíte automatizada completa também passou em 12/12/2026: **78 passed, 0 failed, 2 warnings, em 8,70 s**. Essas evidências confirmam que a extração do serviço compartilhado preservou o fluxo de entrada e enfileiramento. O webhook da WhatsApp Cloud API, por outro lado, continua síncrono e ainda não publica tarefas nesse fluxo.
 
 ### Etapa 1 — Feedback ao usuário
 
@@ -150,7 +150,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Recuperar o arquivo original do Supabase antes de executar o pipeline atual.
 - [x] Enviar os resultados gerados para `generated/<job_id>/`.
 - [x] Tentar remover os objetos remotos ao final do processamento.
-- [x] Executar a suíte automatizada após a integração e corrigir eventuais regressões: a suíte atual passou com 57 testes após a extração do serviço de intake. Os testes unitários dedicados a `media_intake.py` continuam pendentes na seção 2.3.
+- [x] Executar a suíte automatizada após a integração e corrigir eventuais regressões: a suíte completa passou com **78 testes aprovados, 0 falhas e 2 warnings em 8,70 segundos**, após a extração do serviço de intake e a inclusão dos testes dedicados de `media_intake.py` (regressão registrada em 12/12/2026).
 - [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
 - [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.
 - [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
@@ -209,11 +209,19 @@ Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baile
 - [x] Cobrir seleção das tarefas de imagem, áudio e vídeo, opções de comando, validações de MIME/extensão/tamanho, arquivos ausentes ou vazios e falhas de Storage, enfileiramento e limpeza.
 - [x] Manter a rota de desenvolvimento desabilitada por padrão e restrita a diagnóstico/regressão.
 
-**Validação automatizada:** os testes unitários dedicados foram adicionados ao repositório. A execução local da nova suíte ainda está pendente; portanto, a criação dos testes não deve ser interpretada como aprovação de execução. A última evidência registrada antes dessa inclusão foi de **57 testes aprovados**.
+**Validação automatizada — 12/12/2026:** execução de `python -m pytest -q` concluída com **78 passed, 0 failed, 2 warnings em 8,70 segundos**. Os dois avisos são de depreciação: uso de `opentelemetry._logs` e integração de HTTPX com `starlette.testclient`; não causaram falhas.
 
-**Validação manual pendente:** repetir pelo Postman o envio de imagem, áudio e vídeo após a extração do serviço, com Redis Cloud e worker ativos, confirmando HTTP 202 e a publicação/execução da tarefa correspondente.
+**Regressão manual pelo Postman — 12/12/2026:** os três tipos de mídia foram reenviados após a extração do serviço, com API, Redis Cloud, Celery worker e Supabase Storage ativos.
 
-**Critério de conclusão:** a estrutura compartilhada e os testes unitários estão implementados. O fechamento deste passo depende de executar a suíte atualizada e realizar a regressão manual pelo Postman; a futura entrada Baileys deverá consumir esse mesmo núcleo.
+| Mídia | Aceite da API | Execução Celery | Resultado no Storage |
+| --- | --- | --- | --- |
+| Áudio OGG/Opus | HTTP 202; job `01c2076221054b0183841b15ab367b61` | `process_audio` concluída com sucesso em aproximadamente 4,85 s | `generated/<job_id>/audio.ogg` |
+| Imagem | HTTP 202; job `db8a301a2efd4e2a8b064ff17fc6cc93` | `process_image` concluída com sucesso em aproximadamente 4,56 s | `generated/<job_id>/sticker.webp` |
+| Vídeo MP4 | HTTP 202; job `4d7cbf766d9a4bc184fa3b26b1b2d36a` | `process_video` concluída com sucesso em aproximadamente 29,24 s | `generated/<job_id>/sticker.webp` e `generated/<job_id>/audio.ogg` |
+
+Em todos os três cenários, a resposta da API confirmou `status: queued`, forneceu `job_id` e `task_id`, e o worker confirmou o download do original e o upload dos resultados com respostas HTTP 200 do Supabase. A resposta HTTP 202 representa aceite/enfileiramento; a conclusão foi confirmada separadamente pelos logs do Celery e pelos objetos no Storage.
+
+**Critério de conclusão:** atendido. A estrutura compartilhada foi implementada, os testes unitários dedicados foram executados, a suíte completa passou e a regressão manual de imagem, áudio e vídeo foi aprovada. A futura entrada Baileys deverá consumir esse mesmo núcleo, sem duplicar validação, upload ou publicação de tarefas.
 
 #### 2.4 — Definir o contrato interno e os metadados dos jobs
 
