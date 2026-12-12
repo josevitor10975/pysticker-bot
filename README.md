@@ -189,55 +189,144 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 
 A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. Imagem foi validada em 09/12/2026; áudio OGG/Opus e vídeo MP4 foram validados em 11/12/2026 com Redis Cloud, worker real e Supabase Storage. A execução de vídeo gerou `sticker.webp` e `audio.ogg` em aproximadamente 27,67 segundos. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
-#### 2.3 — Armazenamento temporário no Redis
+#### 2.3 — Extrair o serviço compartilhado de entrada e enfileiramento
 
-- [ ] Migrar o mapeamento `PENDING_MEDIA` da memória local para o Redis.
-- [ ] Associar respostas e mídias de forma independente por solicitação.
-- [ ] Configurar expiração automática das associações temporárias.
+**Passo 1 de 7 — Preparar o núcleo reutilizável**
+
+Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baileys devem reutilizar o mesmo serviço Python. Assim, validação, armazenamento e publicação de tarefas não serão duplicados.
+
+- [ ] Revisar o fluxo atual de `POST /dev/test-media`.
+- [ ] Extrair para um serviço de aplicação a validação da mídia, o upload para `incoming/<job_id>/` e a publicação da tarefa Celery.
+- [ ] Fazer a rota de desenvolvimento chamar esse serviço, preservando o comportamento HTTP 202.
+- [ ] Manter o processamento de imagem, áudio e vídeo nas tarefas Celery já validadas.
+- [ ] Criar testes para o serviço compartilhado e para a rota de desenvolvimento.
+- [ ] Manter a rota de desenvolvimento desabilitada por padrão e restrita a diagnóstico/regressão.
+
+**Critério de conclusão:** Postman e a futura entrada de produção utilizam o mesmo núcleo de recebimento e enfileiramento.
+
+#### 2.4 — Definir o contrato interno e os metadados dos jobs
+
+**Passo 2 de 7 — Estabelecer a comunicação entre Node.js e Python**
+
+- [ ] Definir o endpoint interno que receberá mídia e metadados do gateway.
+- [ ] Definir o formato da requisição: mídia, tipo, comando e identificadores de origem.
+- [ ] Padronizar os campos `job_id`, `chat_id`, `sender_id`, `message_id`, `media_type` e `status`.
+- [ ] Definir respostas de aceite, validação e erro, incluindo o retorno rápido após o enfileiramento.
+- [ ] Definir autenticação entre gateway e API.
+- [ ] Documentar limites de tamanho, MIME types aceitos e comandos válidos.
+- [ ] Criar testes de contrato para requisições válidas e inválidas.
+
+Exemplo ilustrativo dos metadados associados a um job:
+
+```json
+{
+  "job_id": "unique-job-id",
+  "provider": "baileys",
+  "chat_id": "whatsapp-chat-id",
+  "sender_id": "whatsapp-user-id",
+  "message_id": "original-message-id",
+  "media_type": "video",
+  "status": "queued"
+}
+```
+
+**Critério de conclusão:** contrato HTTP e metadados documentados e testados sem depender de uma sessão real do WhatsApp.
+
+#### 2.5 — Persistir associações temporárias no Redis
+
+**Passo 3 de 7 — Manter o contexto dos jobs fora da memória da API**
+
+O Redis manterá a correlação entre a solicitação recebida e a conversa que deverá receber a resposta. Os arquivos binários continuarão no Supabase Storage.
+
+- [ ] Substituir o dicionário em memória `PENDING_MEDIA` por armazenamento temporário no Redis.
+- [ ] Associar cada job ao `chat_id`, `sender_id` e `message_id) de origem.
+- [ ] Definir chaves e estrutura de dados com namespace por job.
+- [ ] Configurar TTL para associações temporárias.
 - [ ] Garantir que reiniciar a API não apague associações ainda válidas.
 - [ ] Isolar os arquivos temporários de cada job para evitar colisões.
+- [ ] Criar testes para gravação, leitura, expiração e recuperação das associações.
 
-#### 2.4 — Desacoplamento da entrada de mensagens
+**Critério de conclusão:** o contexto necessário para responder ao usuário pode ser recuperado pelo `job_id`, mesmo após reiniciar a API, enquanto o TTL estiver válido.
 
-- [ ] Definir um contrato HTTP interno entre o gateway Baileys e a API Python.
-- [ ] Validar a origem das requisições recebidas do gateway.
-- [ ] Interpretar e validar os eventos e metadados recebidos.
-- [ ] Registrar e enfileirar as tarefas necessárias.
-- [ ] Remover do ciclo da requisição o download e o processamento pesado.
-- [ ] Retornar rapidamente ao gateway, sem aguardar a conclusão do processamento da mídia.
+#### 2.6 — Implementar o gateway WhatsApp com Baileys
 
-#### 2.6 — Gateway WhatsApp com Baileys
+**Passo 4 de 7 — Criar a camada de comunicação**
 
-Esta etapa substitui a dependência da WhatsApp Cloud API pela conexão não oficial via WhatsApp Web. O backend Python, Celery, Redis e Supabase permanecem como estão.
+O gateway será um serviço Node.js independente. Ele cuidará da sessão WhatsApp e da comunicação, sem executar processamento de mídia.
 
-- [ ] Criar um serviço Node.js independente para o gateway Baileys.
-- [ ] Configurar autenticação por QR Code e persistência segura da sessão.
+- [ ] Criar a estrutura do serviço Node.js independente.
+- [ ] Integrar Baileys e configurar autenticação por QR Code.
+- [ ] Persistir a sessão em armazenamento privado e durável.
 - [ ] Receber mensagens de texto, imagens, vídeos e áudios.
 - [ ] Interpretar os comandos `.make`, `.make silent`, `.make sound` e `.make clean`.
-- [ ] Encaminhar a mídia ao backend Python com `chat_id`, `message_id`, `sender_id` e `job_id`.
-- [ ] Receber do backend os arquivos processados e o resultado do job.
-- [ ] Enviar a mensagem especial de figurinha com som, associando WebP animado e áudio OGG/Opus.
-- [ ] Responder no mesmo chat em que a solicitação foi recebida.
+- [ ] Identificar `chat_id`, `sender_id` e `message_id) de cada evento.
+- [ ] Obter a mídia recebida e encaminhá-la à API conforme o contrato da seção 2.4.
 - [ ] Implementar reconexão e tratamento de sessão desconectada.
-- [ ] Validar o fluxo completo em um grupo de teste com número secundário.
-- [ ] Remover as configurações e dependências da Cloud API após validar a migração.
+- [ ] Manter credenciais e arquivos de autenticação fora do Git.
 
-#### 2.5 — Integração e validação do fluxo assíncrono
+**Critério de conclusão:** o gateway conecta por QR Code, recebe eventos e encaminha solicitações válidas à API, sem processar mídia localmente.
 
-- [ ] Integrar webhook, Redis, Celery e workers.
-- [ ] Validar o processamento independente de solicitações de múltiplos usuários.
-- [ ] Validar o comportamento em reinicializações da API.
-- [ ] Testar falhas no download, processamento e envio.
-- [ ] Criar testes automatizados para o fluxo assíncrono completo.
+#### 2.7 — Integrar o recebimento real ao fluxo Celery
+
+**Passo 5 de 7 — Conectar Baileys, FastAPI, Storage e workers**
+
+- [ ] Criar a rota interna de produção conforme o contrato definido.
+- [ ] Validar a origem das requisições recebidas do gateway.
+- [ ] Reutilizar o serviço compartilhado da seção 2.3.
+- [ ] Armazenar a mídia original em `incoming/<job_id>/`.
+- [ ] Publicar a tarefa Celery correspondente ao tipo de mídia.
+- [ ] Retornar rapidamente ao gateway com `job_id) e confirmação de enfileiramento.
+- [ ] Remover o processamento pesado do ciclo da requisição.
+- [ ] Preservar os estados de feedback sem afirmar sucesso antes da entrega.
+- [ ] Manter `POST /dev/test-media` como caminho independente de diagnóstico.
+
+**Critério de conclusão:** uma mídia recebida pelo gateway é armazenada e enfileirada; a API não aguarda o worker terminar.
+
+#### 2.8 — Implementar callback de conclusão e entrega pelo WhatsApp
+
+**Passo 6 de 7 — Fechar o ciclo de resposta**
+
+A conclusão de uma tarefa Celery não significa que a figurinha foi entregue. Para o MVP, o worker/backend notificará o gateway por callback HTTP autenticado. Não será necessário introduzir Redis Pub/Sub nesta fase.
+
+- [ ] Definir uma rota de callback no gateway Node.js.
+- [ ] Definir o payload com `job_id`, estado, referências dos arquivos gerados e metadados necessários.
+- [ ] Notificar o gateway quando o processamento terminar ou falhar.
+- [ ] Validar a autenticidade do callback e correlacionar a resposta com o job original.
+- [ ] Fazer o gateway recuperar os arquivos em `generated/<job_id>/`.
+- [ ] Enviar a figurinha WebP ao mesmo chat de origem.
+- [ ] Quando aplicável, enviar o áudio OGG/Opus e associá-lo ao sticker conforme o formato suportado pelo Baileys.
+- [ ] Tratar separadamente os estados `processed` e `delivered`.
+- [ ] Tratar falhas de envio mesmo quando o processamento tiver sido concluído.
+- [ ] Confirmar sucesso ao usuário somente após a confirmação do envio pelo gateway.
+
+**Critério de conclusão:** o resultado processado retorna ao gateway por callback e é enviado ao chat correto; falhas de entrega são identificadas separadamente das falhas de processamento.
+
+#### 2.9 — Validar o fluxo ponta a ponta e cenários concorrentes
+
+**Passo 7 de 7 — Comprovar o comportamento real**
+
+- [ ] Executar o fluxo completo: WhatsApp → Baileys → FastAPI → Supabase → Celery/Redis → worker → callback → Baileys → WhatsApp.
+- [ ] Validar imagem, áudio e vídeo, incluindo WebP animado e áudio extraído.
+- [ ] Validar o envio no mesmo chat e a associação ao remetente/mensagem de origem.
+- [ ] Testar solicitações simultâneas de diferentes usuários e conversas.
+- [ ] Testar eventos duplicados e garantir que não criem jobs ou envios duplicados.
+- [ ] Testar reinicializações da API, worker e gateway durante o ciclo de vida de um job.
+- [ ] Testar falhas no download, upload, processamento, callback e envio pelo WhatsApp.
+- [ ] Validar expiração e limpeza dos arquivos temporários no Storage.
+- [ ] Executar a suíte automatizada completa e corrigir regressões.
+- [ ] Registrar evidências da validação e atualizar o resumo do roadmap.
+- [ ] Remover configurações e dependências da Cloud API somente após validar a migração Baileys.
 
 **Critérios para concluir a Etapa 2**
 
 - A entrada de mensagens não executa processamento pesado.
 - Solicitações de usuários diferentes são processadas independentemente.
-- Reiniciar a API não remove associações de mídia ainda válidas armazenadas no Redis.
-- Eventos repetidos não provocam processamento duplicado.
-- Falhas temporárias podem ser recuperadas conforme a política de retry.
-- O novo fluxo possui cobertura de testes automatizados.
+- O contexto de cada job pode ser recuperado pelo `job_id` enquanto válido.
+- Eventos repetidos não provocam processamento ou entrega duplicados.
+- O worker comunica a conclusão ao gateway por callback autenticado.
+- O estado de processamento é distinto do estado de entrega.
+- Falhas temporárias e permanentes são identificadas e tratadas.
+- O fluxo completo possui cobertura de testes automatizados e evidências de execução real.
 
 ### Etapa 3 — Confiabilidade e operação
 
