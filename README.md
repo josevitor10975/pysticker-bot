@@ -87,7 +87,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage e execuções reais de `process_image`, `process_audio` e `process_video` validadas; integração do webhook, persistência das associações e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
-**Estado técnico atual:** a rota `POST /dev/test-media` recebeu uma imagem, armazenou o original no Supabase Storage, publicou `process_image` no Celery e retornou HTTP 202 com `job_id` e `task_id`. O worker real, conectado ao Redis Cloud, recebeu a tarefa, baixou o original de `incoming/`, gerou `sticker.webp` e enviou o resultado para `generated/`. O Celery registrou `status: processed` em aproximadamente 4,51 segundos. Essa execução valida o processamento assíncrono da rota de desenvolvimento até o Storage; o webhook do WhatsApp permanece síncrono e ainda não foi integrado a esse fluxo.
+**Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem (09/12/2026), áudio OGG/Opus e vídeo MP4 (11/12/2026). Nas três execuções, a API armazenou o original no Supabase Storage, publicou a tarefa Celery e retornou HTTP 202; o worker real, conectado ao Redis Cloud, baixou os arquivos, executou os pipelines correspondentes e persistiu os resultados em `generated/<job_id>/`. No teste de vídeo, foram gerados `sticker.webp` e `audio.ogg`. Essas evidências validam o processamento assíncrono pela rota de desenvolvimento até o Storage. O webhook da WhatsApp Cloud API, por outro lado, continua síncrono e ainda não publica tarefas nesse fluxo.
 
 ### Etapa 1 — Feedback ao usuário
 
@@ -150,14 +150,15 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Recuperar o arquivo original do Supabase antes de executar o pipeline atual.
 - [x] Enviar os resultados gerados para `generated/<job_id>/`.
 - [x] Tentar remover os objetos remotos ao final do processamento.
-- [ ] Executar a suíte automatizada após a integração e corrigir eventuais regressões.
+- [x] Executar a suíte automatizada após a integração e corrigir eventuais regressões: a suíte atual passou com 57 testes após a extração do serviço de intake. Os testes unitários dedicados a `media_intake.py` continuam pendentes na seção 2.3.
 - [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
-- [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.\n- [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
+- [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.
+- [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
 - [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
 
-A implementação está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. O webhook continua síncrono: ele baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Portanto, a integração do Storage já existe no código, mas ainda não representa processamento assíncrono nem deve ser considerada validada ponta a ponta pelo WhatsApp.
+A implementação de armazenamento do webhook está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. No fluxo atual da WhatsApp Cloud API, o webhook continua síncrono: recebe/baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Separadamente, `POST /dev/test-media` publica tarefas no Celery e já teve imagem, áudio e vídeo validados com worker real. Portanto, não confundir a validação da rota de desenvolvimento com a integração assíncrona do webhook: esta última e a entrega dos resultados pelo WhatsApp permanecem pendentes.
 
-**MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código de `app/services/storage_service.py` identifica as saídas `sticker.webp` (`image/webp`) e `audio.ogg` (`audio/ogg`). A aceitação de MP4 está configurada; a validação ponta a ponta do fluxo de vídeo com áudio ainda está pendente.
+**MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código identifica as saídas `sticker.webp` (`image/webp`) e `audio.ogg` (`audio/ogg`). O processamento assíncrono de vídeo MP4, incluindo geração do WebP animado, extração do áudio e armazenamento dos dois resultados, já foi validado pela rota de desenvolvimento. A validação pelo webhook e a entrega desses arquivos ao WhatsApp continuam pendentes.
 **Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
@@ -175,7 +176,8 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 **Tarefas Celery de mídia:**
 
 - [x] Criar `app.tasks.media.process_image` para baixar imagens do Storage, gerar WebP e salvar o resultado em `generated/`.
-- [x] Criar `app.tasks.media.process_audio` para baixar OGG/Opus, normalizar para Opus mono (até 10 segundos) e salvar `generated/<job_id>/audio.ogg`.\n- [x] Criar `app.tasks.media.process_video` para baixar MP4, gerar WebP animado e salvar o áudio extraído quando presente.
+- [x] Criar `app.tasks.media.process_audio` para baixar OGG/Opus, normalizar para Opus mono (até 10 segundos) e salvar `generated/<job_id>/audio.ogg`.
+- [x] Criar `app.tasks.media.process_video` para baixar MP4, gerar WebP animado e salvar o áudio extraído quando presente.
 - [x] Validar e enfileirar imagens, áudios OGG/Opus e vídeos MP4 separadamente em `POST /dev/test-media`.
 - [x] Receber somente `job_id`, `input_object` e a opção `clean`; validar o escopo `incoming/<job_id>/`.
 - [x] Baixar a imagem do Supabase para um diretório temporário do worker.
@@ -185,7 +187,8 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 - [ ] Executar a suíte completa localmente e corrigir eventuais regressões, incluindo os novos testes de áudio.
 - [x] Validar `POST /dev/test-media` com Redis Cloud e worker real, confirmando o download do original e o upload de `sticker.webp` no Supabase Storage.
 - [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
-- [x] Expandir as tarefas Celery para vídeos MP4, geração de WebP animado e extração/armazenamento opcional de áudio.\n- [ ] Integrar a entrega dos resultados ao WhatsApp.
+- [x] Expandir as tarefas Celery para vídeos MP4, geração de WebP animado e extração/armazenamento opcional de áudio.
+- [ ] Integrar a entrega dos resultados ao WhatsApp.
 
 A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. Imagem foi validada em 09/12/2026; áudio OGG/Opus e vídeo MP4 foram validados em 11/12/2026 com Redis Cloud, worker real e Supabase Storage. A execução de vídeo gerou `sticker.webp` e `audio.ogg` em aproximadamente 27,67 segundos. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
