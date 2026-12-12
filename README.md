@@ -187,7 +187,7 @@ Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucke
 - [ ] Integrar o webhook ao fluxo assíncrono e preservar os estados de feedback.
 - [ ] Expandir as tarefas para vídeos, extração de áudio e entrega dos resultados ao WhatsApp.
 
-A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. O fluxo de imagem foi validado com Redis Cloud e worker real em 09/12/2026. O novo fluxo de áudio OGG/Opus foi implementado e possui testes automatizados adicionados, mas ainda aguarda execução local e validação com Redis Cloud, worker e Supabase reais. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
+A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de mídia e retorna HTTP 202 sem aguardar o processamento. O fluxo de imagem foi validado com Redis Cloud e worker real em 09/12/2026. O fluxo de áudio OGG/Opus foi validado em 11/12/2026 com Redis Cloud, worker real e Supabase Storage: a tarefa `process_audio` concluiu em aproximadamente 4,67 segundos e salvou o resultado em `generated/<job_id>/audio.ogg`. A integração assíncrona do webhook e a entrega ao WhatsApp continuam pendentes.
 
 #### 2.3 — Armazenamento temporário no Redis
 
@@ -264,7 +264,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. A aplicação registra a tarefa de diagnóstico e `app.tasks.media.process_image`. Em 09/12/2026, a rota `POST /dev/test-media` publicou uma tarefa real e respondeu HTTP 202; o worker conectado ao Redis Cloud executou o processamento e salvou a figurinha em `generated/`. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image` e `app.tasks.media.process_audio` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e com áudio OGG/Opus em 11/12/2026; ambos os fluxos baixaram o original do Supabase, processaram a mídia e salvaram o resultado em `generated/`. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
 
 ### Configurar Redis Cloud
 
@@ -407,7 +407,7 @@ tests/
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
-- A rota de desenvolvimento publica tarefas de imagem no Celery e retorna HTTP 202; a execução real com worker e Redis Cloud foi validada em 09/12/2026. O webhook ainda não foi integrado ao fluxo assíncrono.
+- A rota de desenvolvimento publica tarefas de imagem e áudio no Celery e retorna HTTP 202; os dois fluxos foram validados com worker real e Redis Cloud (imagem em 09/12/2026; áudio OGG/Opus em 11/12/2026). O webhook ainda não foi integrado ao fluxo assíncrono.
 - O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
 - O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
@@ -473,6 +473,42 @@ generated/
 **Conclusão:** a execução assíncrona da rota de desenvolvimento está validada do aceite da mídia até o armazenamento da figurinha gerada. O processamento ocorre no worker, fora do ciclo de execução da tarefa HTTP. O Redis transporta a tarefa e seus metadados; os arquivos binários permanecem no Supabase Storage.
 
 **Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. A integração com Baileys também permanece pendente.
+
+## Validação do processamento assíncrono de áudio OGG/Opus
+
+**Validado em 11/12/2026:** execução real da tarefa de áudio com Redis Cloud, Celery Worker 5.7.0 e Supabase Storage.
+
+O teste foi iniciado pela rota de desenvolvimento `POST /dev/test-media`, com um arquivo OGG/Opus. Os logs do worker confirmaram:
+
+1. Worker Celery conectado ao Redis Cloud e pronto para consumir tarefas.
+2. Tarefa `app.tasks.media.process_audio` recebida (task ID: `cb8c5c4d-342e-4ca6-90c2-621596c79cd9`).
+3. Download do original em `incoming/710c260de12c4ceca0c785cbe74db8d8/0e6701b185c24c7181e817dab33d589e.bin`, com resposta HTTP 200.
+4. Execução da normalização do áudio OGG/Opus para o formato de saída previsto pela tarefa.
+5. Upload do resultado para `generated/710c260de12c4ceca0c785cbe74db8d8/audio.ogg`, com resposta HTTP 200.
+6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, em aproximadamente **4,67 segundos**.
+
+**Identificadores da execução:**
+
+- Job ID: `710c260de12c4ceca0c785cbe74db8d8`.
+- Celery task ID: `cb8c5c4d-342e-4ca6-90c2-621596c79cd9`.
+- Tipo de mídia: `audio`.
+- Resultado: `generated/710c260de12c4ceca0c785cbe74db8d8/audio.ogg`.
+
+**Estrutura confirmada no bucket privado `pysticker-media`:**
+
+```text
+incoming/
+└── 710c260de12c4ceca0c785cbe74db8d8/
+    └── 0e6701b185c24c7181e817dab33d589e.bin
+
+generated/
+└── 710c260de12c4ceca0c785cbe74db8d8/
+    └── audio.ogg
+```
+
+**Conclusão:** o fluxo assíncrono de áudio está validado do recebimento e enfileiramento até o download, processamento e armazenamento do resultado. O mesmo `job_id` identifica o objeto original e o resultado gerado. O Redis transporta a tarefa e seus metadados; os bytes permanecem no Supabase Storage.
+
+**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. A integração com Baileys também permanece pendente.
 
 ## Teste manual de imagem e áudio pelo Postman (somente desenvolvimento)
 
