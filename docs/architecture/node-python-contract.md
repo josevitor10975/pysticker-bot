@@ -1,6 +1,6 @@
 # Contrato interno Node.js ↔ Python — PySticker Bot
 
-**Status:** proposta v1 documentada; endpoint ainda não implementado.  
+**Status:** contrato v1 aprovado; endpoint e autenticação implementados; testes automatizados criados, aguardando execução local.  
 **Escopo:** estabelecer a entrada HTTP do futuro gateway Node.js + Baileys no backend FastAPI.  
 **Referência do roadmap:** Etapa 2.4.
 
