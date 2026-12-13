@@ -24,7 +24,11 @@ def _payload():
 def test_internal_media_requires_bearer_token(monkeypatch):
     client = _client(monkeypatch)
 
-    response = client.post(\n        "/internal/v1/media",\n        files={"file": _payload()["file"]},\n        data={key: value for key, value in _payload().items() if key != "file"},\n    )
+    response = client.post(
+        "/internal/v1/media",
+        files={"file": _payload()["file"]},
+        data={key: value for key, value in _payload().items() if key != "file"},
+    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Credencial inválida."
