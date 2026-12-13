@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 from fastapi.testclient import TestClient
 
 from app import main
@@ -26,10 +24,23 @@ def _payload():
 def test_internal_media_requires_bearer_token(monkeypatch):
     client = _client(monkeypatch)
 
-    response = client.post("/internal/v1/media", files={"file": _payload()["file"]})
+    response = client.post(\n        "/internal/v1/media",\n        files={"file": _payload()["file"]},\n        data={key: value for key, value in _payload().items() if key != "file"},\n    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Credencial inválida."
+
+
+
+def test_internal_media_rejects_invalid_bearer_token(monkeypatch):
+    client = _client(monkeypatch)
+    response = client.post(
+        "/internal/v1/media",
+        headers={"Authorization": "Bearer wrong-token"},
+        files={"file": _payload()["file"]},
+        data={key: value for key, value in _payload().items() if key != "file"},
+    )
+
+    assert response.status_code == 401
 
 
 def test_internal_media_returns_503_when_token_is_not_configured(monkeypatch):
