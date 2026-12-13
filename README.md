@@ -223,25 +223,27 @@ Em todos os três cenários, a resposta da API confirmou `status: queued`, forne
 
 **Critério de conclusão:** atendido. A estrutura compartilhada foi implementada, os testes unitários dedicados foram executados, a suíte completa passou e a regressão manual de imagem, áudio e vídeo foi aprovada. A futura entrada Baileys deverá consumir esse mesmo núcleo, sem duplicar validação, upload ou publicação de tarefas.
 
-#### 2.4 — Definir o contrato interno e os metadados dos jobs
+#### 2.4 — Definir e implementar o contrato interno Node.js ↔ Python
 
-**Passo 2 de 7 — Estabelecer a comunicação entre Node.js e Python**
+**Passo 2 de 7 — Contrato aprovado; implementação inicial realizada, validação local pendente.**
 
-**Especificação inicial criada:** `docs/architecture/node-python-contract.md`.
+A especificação de referência está em `docs/architecture/node-python-contract.md`. O endpoint `POST /internal/v1/media` foi criado em `app/api/internal.py` e registrado na aplicação FastAPI. Ele recebe `multipart/form-data` com `file`, `chat_id`, `sender_id`, `message_id` e `command`, autentica o gateway por Bearer token e delega validação, upload e enfileiramento a `app/services/media_intake.py`.
 
-A proposta define `POST /internal/v1/media`, com `multipart/form-data`, envio do arquivo no campo `file` e metadados `chat_id`, `sender_id`, `message_id` e `command`. O backend Python determina o tipo de mídia, gera o identificador do job, valida a mídia, reutiliza `app/services/media_intake.py` e retorna HTTP 202 após o enfileiramento.
+A credencial é carregada pela variável `INTERNAL_API_TOKEN`; um exemplo sem segredo real foi adicionado ao `.env.example`. Se o token não estiver configurado, o endpoint responde HTTP 503. Credenciais ausentes ou inválidas recebem HTTP 401. O endpoint retorna HTTP 202 com `status`, `job_id`, `media_type` e `command`, sem expor identificadores internos do Celery ou caminhos do Storage.
 
-A autenticação proposta utiliza Bearer token compartilhado por variável de ambiente. A especificação também registra os MIME types, extensões, limite de upload, comandos atualmente suportados e respostas de erro. O contrato está documentado como **proposta v1**: ainda precisa de revisão e aprovação antes da implementação.
+**Limite atual:** os metadados de origem são recebidos e validados, mas ainda não são persistidos nem associados ao job. Essa persistência pertence à seção 2.5 (Redis). A rota já está disponível, mas ainda não foi testada em execução local nem integrada a um gateway Baileys.
 
-- [x] Criar a especificação em `docs/architecture/node-python-contract.md`.
-- [x] Documentar o formato multipart e os metadados de origem.
-- [x] Definir a geração de `job_id` pelo backend e a resposta de aceite HTTP 202.
-- [x] Registrar validações de mídia, comandos, autenticação proposta e erros HTTP.
-- [ ] Revisar e aprovar formalmente a proposta do contrato.
-- [ ] Implementar autenticação e endpoint interno na API.
-- [ ] Criar testes automatizados de contrato para requisições válidas e inválidas.
+- [x] Criar e aprovar a especificação do contrato.
+- [x] Implementar `POST /internal/v1/media` com multipart e metadados obrigatórios.
+- [x] Implementar autenticação Bearer por `INTERNAL_API_TOKEN`.
+- [x] Reutilizar `media_intake.py` para validação, upload e enfileiramento.
+- [x] Aplicar o limite de upload e mapear os erros previstos.
+- [x] Criar testes automatizados para autenticação, campos, arquivo vazio, limite, MIME e falhas de intake.
+- [ ] Executar os testes automatizados localmente e corrigir eventuais falhas.
+- [ ] Validar a rota pelo Postman com imagem, áudio OGG/Opus e vídeo MP4.
+- [ ] Validar a configuração do token no ambiente de execução e documentar o fluxo de chamada para o gateway.
 
-**Critério de conclusão:** contrato aprovado, implementado e testado sem depender de uma sessão real do WhatsApp. A criação desta documentação, isoladamente, não conclui a seção 2.4.
+**Critério de conclusão:** testes automatizados e regressão Postman aprovados para os três tipos de mídia, incluindo casos de autenticação e rejeição. A integração real com Baileys permanece nas seções 2.6 e 2.7.
 
 #### 2.5 — Persistir associações temporárias no Redis
 
