@@ -229,7 +229,7 @@ Em todos os três cenários, a resposta da API confirmou `status: queued`, forne
 
 **Especificação inicial criada:** `docs/architecture/node-python-contract.md`.
 
-A proposta define `POST /internal/v1/media`, com `multipart/form-data`, envio do arquivo no campo `file` e metadados `chat_id`, `sender_id`, `message_id` e `command`. O backend Python determina o `media_type), gera o `job_id), valida a mídia, reutiliza `app/services/media_intake.py` e retorna HTTP 202 após o enfileiramento.
+A proposta define `POST /internal/v1/media`, com `multipart/form-data`, envio do arquivo no campo `file` e metadados `chat_id`, `sender_id`, `message_id` e `command`. O backend Python determina o tipo de mídia, gera o identificador do job, valida a mídia, reutiliza `app/services/media_intake.py` e retorna HTTP 202 após o enfileiramento.
 
 A autenticação proposta utiliza Bearer token compartilhado por variável de ambiente. A especificação também registra os MIME types, extensões, limite de upload, comandos atualmente suportados e respostas de erro. O contrato está documentado como **proposta v1**: ainda precisa de revisão e aprovação antes da implementação.
 
