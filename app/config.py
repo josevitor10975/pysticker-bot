@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str = ""
     whatsapp_verify_token: str = "change-me"
     whatsapp_app_secret: str = ""
+    internal_api_token: str = ""
     graph_api_version: str = "v23.0"
     storage_dir: str = "storage"
     enable_background_removal: bool = True
