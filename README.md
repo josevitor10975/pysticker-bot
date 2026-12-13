@@ -227,29 +227,21 @@ Em todos os três cenários, a resposta da API confirmou `status: queued`, forne
 
 **Passo 2 de 7 — Estabelecer a comunicação entre Node.js e Python**
 
-- [ ] Definir o endpoint interno que receberá mídia e metadados do gateway.
-- [ ] Definir o formato da requisição: mídia, tipo, comando e identificadores de origem.
-- [ ] Padronizar os campos `job_id`, `chat_id`, `sender_id`, `message_id`, `media_type` e `status`.
-- [ ] Definir respostas de aceite, validação e erro, incluindo o retorno rápido após o enfileiramento.
-- [ ] Definir autenticação entre gateway e API.
-- [ ] Documentar limites de tamanho, MIME types aceitos e comandos válidos.
-- [ ] Criar testes de contrato para requisições válidas e inválidas.
+**Especificação inicial criada:** `docs/architecture/node-python-contract.md`.
 
-Exemplo ilustrativo dos metadados associados a um job:
+A proposta define `POST /internal/v1/media`, com `multipart/form-data`, envio do arquivo no campo `file` e metadados `chat_id`, `sender_id`, `message_id` e `command`. O backend Python determina o `media_type), gera o `job_id), valida a mídia, reutiliza `app/services/media_intake.py` e retorna HTTP 202 após o enfileiramento.
 
-```json
-{
-  "job_id": "unique-job-id",
-  "provider": "baileys",
-  "chat_id": "whatsapp-chat-id",
-  "sender_id": "whatsapp-user-id",
-  "message_id": "original-message-id",
-  "media_type": "video",
-  "status": "queued"
-}
-```
+A autenticação proposta utiliza Bearer token compartilhado por variável de ambiente. A especificação também registra os MIME types, extensões, limite de upload, comandos atualmente suportados e respostas de erro. O contrato está documentado como **proposta v1**: ainda precisa de revisão e aprovação antes da implementação.
 
-**Critério de conclusão:** contrato HTTP e metadados documentados e testados sem depender de uma sessão real do WhatsApp.
+- [x] Criar a especificação em `docs/architecture/node-python-contract.md`.
+- [x] Documentar o formato multipart e os metadados de origem.
+- [x] Definir a geração de `job_id` pelo backend e a resposta de aceite HTTP 202.
+- [x] Registrar validações de mídia, comandos, autenticação proposta e erros HTTP.
+- [ ] Revisar e aprovar formalmente a proposta do contrato.
+- [ ] Implementar autenticação e endpoint interno na API.
+- [ ] Criar testes automatizados de contrato para requisições válidas e inválidas.
+
+**Critério de conclusão:** contrato aprovado, implementado e testado sem depender de uma sessão real do WhatsApp. A criação desta documentação, isoladamente, não conclui a seção 2.4.
 
 #### 2.5 — Persistir associações temporárias no Redis
 
