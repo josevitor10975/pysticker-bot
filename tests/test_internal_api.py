@@ -55,6 +55,7 @@ def test_internal_media_returns_503_when_token_is_not_configured(monkeypatch):
         "/internal/v1/media",
         headers={"Authorization": "Bearer any-token"},
         files={"file": _payload()["file"]},
+        data={key: value for key, value in _payload().items() if key != "file"},
     )
 
     assert response.status_code == 503
