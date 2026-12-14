@@ -622,3 +622,160 @@ O teste foi iniciado pela rota de desenvolvimento `POST /dev/test-media`, com um
 
 1. Worker Celery conectado ao Redis Cloud e pronto para consumir tarefas.
 2. Tarefa `app.tasks.media.process_audio` recebida (task ID: `cb8c5c4d-342e-4ca6-90c2-621596c79cd9`).
+3. Download do original em `incoming/710c260de12c4ceca0c785cbe74db8d8/0e6701b185c24c7181e817dab33d589e.bin`, com resposta HTTP 200.
+4. Execução da normalização do áudio OGG/Opus para o formato de saída previsto pela tarefa.
+5. Upload do resultado para `generated/710c260de12c4ceca0c785cbe74db8d8/audio.ogg`, com resposta HTTP 200.
+6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, em aproximadamente **4,67 segundos**.
+
+**Identificadores da execução:**
+
+- Job ID: `710c260de12c4ceca0c785cbe74db8d8`.
+- Celery task ID: `cb8c5c4d-342e-4ca6-90c2-621596c79cd9`.
+- Tipo de mídia: `audio`.
+- Resultado: `generated/710c260de12c4ceca0c785cbe74db8d8/audio.ogg`.
+
+**Estrutura confirmada no bucket privado `pysticker-media`:**
+
+```text
+incoming/
+└── 710c260de12c4ceca0c785cbe74db8d8/
+    └── 0e6701b185c24c7181e817dab33d589e.bin
+
+generated/
+└── 710c260de12c4ceca0c785cbe74db8d8/
+    └── audio.ogg
+```
+
+**Conclusão:** o fluxo assíncrono de áudio está validado do recebimento e enfileiramento até o download, processamento e armazenamento do resultado. O mesmo `job_id` identifica o objeto original e o resultado gerado. O Redis transporta a tarefa e seus metadados; os bytes permanecem no Supabase Storage.
+
+**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. A integração com Baileys também permanece pendente.
+
+
+## Validação do processamento assíncrono de vídeo MP4
+
+**Validado em 11/12/2026:** execução real da tarefa de vídeo com Redis Cloud, Celery Worker 5.7.0 e Supabase Storage, iniciada pela rota de desenvolvimento `POST /dev/test-media`.
+
+A API recebeu o arquivo MP4 e respondeu HTTP `202 Accepted`, confirmando o enfileiramento sem aguardar o processamento.
+
+**Identificadores e dados da execução:**
+
+- Job ID: `2ebef8df7d5d417099edf15d2c100aa9`.
+- Celery task ID: `6839fdcd-1956-4ede-a44f-33861a2e8a8e`.
+- Tipo de mídia: `video`.
+- Comando: `.make`.
+- Tamanho recebido: 525.518 bytes.
+- Tempo de execução do worker: aproximadamente **27,67 segundos**.
+- Estado final do Celery: `succeeded`.
+
+**Evidências dos logs do worker:**
+
+1. Worker Celery 5.7.0 conectado ao Redis Cloud e pronto.
+2. Tarefa `app.tasks.media.process_video` recebida com o task ID acima.
+3. Download do original em `incoming/2ebef8df7d5d417099edf15d2c100aa9/6fe25ce7ef0a4bc994d456d055bd42c6.bin`, com resposta HTTP 200.
+4. Geração e upload da figurinha animada `sticker.webp`, com resposta HTTP 200.
+5. Extração do áudio do vídeo e upload de `audio.ogg`, com resposta HTTP 200.
+6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, `animated: true`, o caminho do WebP e o caminho do OGG.
+
+**Estrutura confirmada no bucket privado `pysticker-media`:**
+
+```text
+incoming/
+└── 2ebef8df7d5d417099edf15d2c100aa9/
+    └── 6fe25ce7ef0a4bc994d456d055bd42c6.bin
+
+generated/
+└── 2ebef8df7d5d417099edf15d2c100aa9/
+    ├── sticker.webp
+    └── audio.ogg
+```
+
+**Conclusão:** o processamento assíncrono de vídeo MP4 está validado pela rota de desenvolvimento, desde o aceite e armazenamento do original até a geração e persistência da figurinha animada e do áudio extraído. Os logs comprovam download e uploads com HTTP 200 e conclusão bem-sucedida da tarefa pelo Celery.
+
+**Fora do escopo desta evidência:** o webhook ainda não publica tarefas nesse fluxo e não foi validado o envio do WebP animado ou do áudio ao WhatsApp. A integração com Baileys também permanece pendente.
+
+## Validação inicial do contrato interno Node.js ↔ Python
+
+**Validado em 13/12/2026:** primeira execução local do endpoint interno `POST /internal/v1/media`, com API FastAPI, Redis Cloud, Celery Worker 5.7.0 e Supabase Storage ativos. O teste foi realizado pelo Postman com uma mídia de áudio OGG/Opus; não houve participação do Node.js nem do Baileys nesta execução.
+
+**Resposta observada no Postman:**
+
+- Método e rota: `POST /internal/v1/media`.
+- Resposta HTTP: `202 Accepted`.
+- Status: `queued`.
+- Job ID: `3f9d6a2a0f0a4f8ba55389db5303c51e`.
+- Tipo de mídia: `audio`.
+- Comando: `.make`.
+
+```json
+{
+  "status": "queued",
+  "job_id": "3f9d6a2a0f0a4f8ba55389db5303c51e",
+  "media_type": "audio",
+  "command": ".make"
+}
+```
+
+**Evidências dos logs da execução:**
+
+1. Uvicorn iniciou a aplicação FastAPI em `http://127.0.0.1:8000`.
+2. A requisição `POST /internal/v1/media` foi respondida com HTTP 202.
+3. O worker Celery 5.7.0, conectado ao Redis Cloud, recebeu a tarefa `app.tasks.media.process_audio` (task ID: `5fab66dd-3cad-408b-b213-3316ddc41b4d`).
+4. O worker baixou o original de `incoming/3f9d6a2a0f0a4f8ba55389db5303c51e/8b3f5a7ce0354578993cc7eac704429f.bin`; o Supabase respondeu HTTP 200.
+5. O worker processou o áudio e enviou `generated/3f9d6a2a0f0a4f8ba55389db5303c51e/audio.ogg`; o Supabase respondeu HTTP 200.
+6. O Celery registrou a tarefa como `succeeded`, com `status: processed`, em aproximadamente **5,20 segundos**.
+
+**Objeto de saída confirmado no bucket privado `pysticker-media`:**
+
+```text
+generated/
+└── 3f9d6a2a0f0a4f8ba55389db5303c51e/
+    └── audio.ogg
+```
+
+O arquivo `audio.ogg` foi visualizado no painel do Supabase Storage, com tamanho exibido de aproximadamente **82,95 KB**.
+
+**Evidências adicionais — imagem e vídeo:** a regressão com imagem gerou `generated/5d727e5ded9f4a72870d720a2f4e07e5/sticker.webp`, com upload HTTP 200 e tarefa Celery concluída em aproximadamente 4,65 segundos. A regressão com vídeo gerou `generated/f7cbd9469a004010989fc38ae66af86d/sticker.webp`, com upload HTTP 200 e tarefa Celery concluída em aproximadamente 30,63 segundos. O retorno da tarefa de vídeo registrou `animated: true` e `audio_object: None`; portanto, não foi produzido arquivo de áudio separado nesta execução.
+
+**Conclusão:** o endpoint interno aceitou as três solicitações e publicou as tarefas para processamento assíncrono. Áudio, imagem e vídeo tiveram processamento concluído e seus resultados persistidos no Storage, confirmados pelos logs do Celery e pelos objetos gerados. O vídeo gerou `sticker.webp` animado em aproximadamente 30,63 segundos; o retorno da tarefa registrou `audio_object: None`.
+
+**Fora do escopo desta evidência:** as chamadas foram feitas pelo Postman, não por um cliente Node.js. Portanto, ainda não comprovam a integração entre processos Node.js e Python, o recebimento real de mensagens pelo Baileys, a persistência de `chat_id`/`sender_id`/`message_id` no Redis, nem a entrega do resultado ao WhatsApp. Os cenários negativos de autenticação e validação também permanecem pendentes.
+
+---
+
+## Teste manual de imagem e áudio pelo Postman (somente desenvolvimento)
+
+A API oferece uma rota auxiliar para validar o **upload e o enfileiramento** de imagens, áudios OGG/Opus e vídeos MP4 sem WhatsApp e sem Baileys. Ela não processa a mídia durante a requisição nem envia mensagens. Por segurança, a rota não é registrada por padrão: habilite-a somente no ambiente local adicionando ao seu `.env`:
+
+```env
+ENABLE_DEV_ROUTES=true
+```
+
+Mantenha `ENABLE_DEV_ROUTES=false` (ou ausente) em produção. Reinicie a API após alterar o valor.
+
+Com a API iniciada em `http://127.0.0.1:8000`, configure no Postman:
+
+- Método: `POST`
+- URL: `http://127.0.0.1:8000/dev/test-media`
+- Body: `form-data`
+- Campo `file`: tipo **File**. Aceita imagens JPEG, PNG, WebP e GIF (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) áudio OGG/Opus (`audio/ogg`, extensão `.ogg`) ou vídeo MP4 (`video/mp4`, extensão `.mp4`).
+- Campo `command`: tipo **Text**, valor `.make`. Para imagens, também aceita `.make clean`; áudio e vídeo não aceitam remoção de fundo.
+
+O limite de upload é o valor de `MAX_UPLOAD_MB`. A API envia o original para `incoming/<job_id>/` e publica a tarefa correspondente ao tipo de mídia, contendo somente identificadores, caminho do objeto e, para imagens, a opção `clean`; os bytes nunca passam pelo Redis. Imagens são processadas por `app.tasks.media.process_image`; áudios OGG/Opus por `app.tasks.media.process_audio`, que normaliza o áudio para Opus mono com duração máxima de 10 segundos; e vídeos MP4 por `app.tasks.media.process_video`, que gera `generated/<job_id>/sticker.webp` e, quando há faixa sonora, `generated/<job_id>/audio.ogg`. Em caso de falha ao publicar a tarefa, a rota tenta remover o objeto enviado e responde HTTP 503.
+
+Resposta de aceite (exemplo para áudio; para imagem, `media_type` será `image`):
+
+```json
+{
+  "status": "queued",
+  "message": "Media accepted for processing",
+  "job_id": "<identificador>",
+  "task_id": "<identificador-celery>",
+  "input_object": "incoming/<job_id>/<media_id>.bin",
+  "media_type": "audio",
+  "command": ".make",
+  "size_bytes": 12345,
+  "storage_objects_preserved": true
+}
+```
+
+A resposta HTTP é `202 Accepted`: confirma que a tarefa foi publicada na fila, não que o processamento terminou. Para imagens, o resultado é `generated/<job_id>/sticker.webp`; para áudio, `generated/<job_id>/audio.ogg`; para vídeo, `generated/<job_id>/sticker.webp` e, opcionalmente, `generated/<job_id>/audio.ogg`. Consulte os logs do worker para acompanhar a execução. A rota não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
