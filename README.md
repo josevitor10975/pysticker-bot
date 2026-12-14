@@ -84,10 +84,10 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo, entrada compartilhada `media_intake.py` e primeiro teste local de `POST /internal/v1/media` com áudio OGG/Opus validados; cobertura do contrato com imagem/vídeo, persistência das associações, integração Baileys e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo, entrada compartilhada `media_intake.py` e regressão do contrato interno com áudio e imagem concluídas; vídeo aceito e iniciado, aguardando confirmação do processamento e dos artefatos; persistência das associações, integração Baileys e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
-**Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o novo endpoint interno `POST /internal/v1/media` também foi iniciado localmente e aceitou uma solicitação de áudio OGG/Opus pelo Postman (HTTP 202); o worker Celery executou `process_audio` e salvou `generated/<job_id>/audio.ogg` no Supabase Storage. Essa primeira evidência valida o caminho interno para áudio, mas ainda não comprova os cenários de imagem e vídeo nem a integração real com Node.js/Baileys. A suíte automatizada completa da etapa anterior passou em 12/12/2026: **78 passed, 0 failed, 2 warnings, em 8,70 s**. O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
+**Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus e imagem: ambos receberam HTTP 202, foram processados pelo worker Celery e tiveram seus artefatos (`audio.ogg` e `sticker.webp`) persistidos no Supabase Storage. O teste de vídeo também recebeu HTTP 202, foi consumido por `process_video` e teve o download do original confirmado com HTTP 200; os logs compartilhados ainda não incluem a conclusão da tarefa nem os uploads dos artefatos de saída. Portanto, a validação do contrato está concluída para áudio e imagem e parcial para vídeo. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa da etapa anterior passou em 12/12/2026: **78 passed, 0 failed, 2 warnings, em 8,70 s**. O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
 
 ### Etapa 1 — Feedback ao usuário
 
@@ -225,15 +225,23 @@ Em todos os três cenários, a resposta da API confirmou `status: queued`, forne
 
 #### 2.4 — Definir e implementar o contrato interno Node.js ↔ Python
 
-**Passo 2 de 7 — Contrato aprovado e implementação inicial validada parcialmente em ambiente local.**
+**Passo 2 de 7 — Contrato aprovado e regressão local validada para áudio e imagem; vídeo parcialmente validado.**
 
 A especificação de referência está em `docs/architecture/node-python-contract.md`. O endpoint `POST /internal/v1/media` foi criado em `app/api/internal.py` e registrado na aplicação FastAPI. Ele recebe `multipart/form-data` com `file`, `chat_id`, `sender_id`, `message_id` e `command`, autentica o gateway por Bearer token e delega validação, upload e enfileiramento a `app/services/media_intake.py`.
 
 A credencial é carregada pela variável `INTERNAL_API_TOKEN`; um exemplo sem segredo real foi adicionado ao `.env.example`. Se o token não estiver configurado, o endpoint responde HTTP 503. Credenciais ausentes ou inválidas recebem HTTP 401. O endpoint retorna HTTP 202 com `status`, `job_id`, `media_type` e `command`, sem expor identificadores internos do Celery ou caminhos do Storage.
 
-**Validação local inicial — 13/12/2026:** a API FastAPI foi iniciada em `http://127.0.0.1:8000`, com o worker Celery 5.7.0 ativo e conectado ao Redis Cloud. Uma solicitação de áudio OGG/Opus enviada pelo Postman para `POST /internal/v1/media` recebeu HTTP `202 Accepted`. O worker recebeu `app.tasks.media.process_audio`, baixou o original do Supabase Storage, processou o áudio e enviou `generated/<job_id>/audio.ogg`; a tarefa terminou como `succeeded` em aproximadamente **5,20 segundos**. O arquivo de saída foi confirmado no bucket privado `pysticker-media`.
+**Regressão local pelo Postman — 13/12/2026:** a API FastAPI foi iniciada em `http://127.0.0.1:8000`, com o worker Celery 5.7.0 ativo e conectado ao Redis Cloud. Os testes abaixo foram enviados ao endpoint `POST /internal/v1/media`:
 
-**Limite atual:** esta execução comprova o caminho interno para áudio, do aceite HTTP ao armazenamento do resultado. Ainda não comprova os cenários de imagem e vídeo, testes negativos de autenticação/validação em execução, persistência dos metadados de origem nem comunicação com um processo Node.js/Baileys. Os metadados de origem são recebidos e validados, mas ainda não são persistidos nem associados ao job; essa persistência pertence à seção 2.5 (Redis).
+| Mídia | Job ID | Celery Task ID | Execução observada | Resultado |
+| --- | --- | --- | --- | --- |
+| Áudio OGG/Opus | `3f9d6a2a0f0a4f8ba55389db5303c51e` | `5fab66dd-3cad-408b-b213-3316ddc41b4d` | `process_audio` concluída em aproximadamente 5,20 s; download e upload HTTP 200 | `generated/<job_id>/audio.ogg` |
+| Imagem | `5d727e5ded9f4a72870d720a2f4e07e5` | `6ec181d3-2e45-4666-8b45-d9e6f3618cec` | `process_image` concluída em aproximadamente 4,65 s; download e upload HTTP 200 | `generated/<job_id>/sticker.webp` (`clean: false`) |
+| Vídeo MP4 | `f7cbd9469a004010989fc38ae66af86d` | `f686fed4-3ff5-4b23-ab8d-631304bf2fd1` | Tarefa `process_video` recebida; download do original confirmado com HTTP 200. Os logs fornecidos terminam antes do upload e do estado final. | Pendente de confirmação |
+
+As três requisições receberam HTTP `202 Accepted` no Postman, com `status: queued`, o respectivo `job_id`, `media_type` e comando `.make`. Para áudio e imagem, os logs do Celery confirmam o estado `succeeded` e os uploads de saída com HTTP 200. Para vídeo, há evidência de aceite, recebimento da tarefa e download do arquivo original, mas ainda não há evidência suficiente para afirmar que o processamento terminou ou que `sticker.webp` e o eventual `audio.ogg` foram salvos.
+
+**Limite atual:** o caminho interno está comprovado de ponta a ponta para áudio e imagem. Para vídeo, falta confirmar o estado final da tarefa e os artefatos gerados. Também não foram demonstrados nesta regressão os cenários negativos de autenticação/validação, a persistência dos metadados de origem nem a comunicação com um processo Node.js/Baileys. Os metadados de origem são recebidos e validados, mas ainda não são persistidos nem associados ao job; essa persistência pertence à seção 2.5 (Redis).
 
 - [x] Criar e aprovar a especificação do contrato.
 - [x] Implementar `POST /internal/v1/media` com multipart e metadados obrigatórios.
@@ -242,12 +250,13 @@ A credencial é carregada pela variável `INTERNAL_API_TOKEN`; um exemplo sem se
 - [x] Aplicar o limite de upload e mapear os erros previstos.
 - [x] Criar testes automatizados para autenticação, campos, arquivo vazio, limite, MIME e falhas de intake.
 - [ ] Executar os testes automatizados localmente e corrigir eventuais falhas.
-- [ ] Validar a rota pelo Postman com imagem e vídeo MP4.
+- [x] Validar a rota pelo Postman com imagem e confirmar a execução Celery e o objeto `sticker.webp` no Supabase Storage.
 - [x] Validar a rota pelo Postman com áudio OGG/Opus e confirmar a execução Celery e o objeto gerado no Supabase Storage.
+- [ ] Concluir a validação de vídeo MP4, confirmando o estado final da tarefa e os artefatos gerados no Supabase Storage.
 - [ ] Validar os cenários negativos de autenticação, campos obrigatórios, MIME e limite de upload em execução local.
 - [ ] Validar a configuração do token em todos os ambientes de execução e documentar a chamada real pelo gateway.
 
-**Critério de conclusão:** testes automatizados executados localmente e regressão Postman aprovada para imagem, áudio e vídeo, incluindo casos de autenticação e rejeição. A integração real com Baileys permanece nas seções 2.6 e 2.7.
+**Critério de conclusão:** testes automatizados executados localmente e regressão Postman aprovada para imagem, áudio e vídeo, incluindo casos de autenticação e rejeição. Áudio e imagem já atendem à validação funcional ponta a ponta; vídeo permanece pendente até a confirmação do resultado final. A integração real com Baileys permanece nas seções 2.6 e 2.7.
 
 #### 2.5 — Persistir associações temporárias no Redis
 
@@ -701,9 +710,9 @@ generated/
 
 O arquivo `audio.ogg` foi visualizado no painel do Supabase Storage, com tamanho exibido de aproximadamente **82,95 KB**.
 
-**Conclusão:** o endpoint interno aceitou uma solicitação de áudio, publicou a tarefa para processamento assíncrono e o worker concluiu o processamento e persistiu o resultado no Storage. A resposta HTTP 202 confirma o aceite/enfileiramento; a conclusão foi confirmada separadamente pelos logs do Celery e pelo objeto gerado no Supabase.
+**Conclusão:** o endpoint interno aceitou as três solicitações e publicou as tarefas para processamento assíncrono. Áudio e imagem tiveram processamento concluído e seus resultados persistidos no Storage, confirmados pelos logs do Celery e pelos objetos gerados. O vídeo foi aceito e iniciado, com download do original confirmado, mas a evidência disponível não mostra a conclusão nem os uploads de saída.
 
-**Fora do escopo desta evidência:** a chamada foi feita pelo Postman, não por um cliente Node.js. Portanto, ainda não comprova a integração entre processos Node.js e Python, o recebimento real de mensagens pelo Baileys, a persistência de `chat_id`/`sender_id`/`message_id` no Redis, nem a entrega do resultado ao WhatsApp. A regressão do contrato com imagem e vídeo e os cenários negativos de autenticação e validação também permanecem pendentes.
+**Fora do escopo desta evidência:** as chamadas foram feitas pelo Postman, não por um cliente Node.js. Portanto, ainda não comprovam a integração entre processos Node.js e Python, o recebimento real de mensagens pelo Baileys, a persistência de `chat_id`/`sender_id`/`message_id` no Redis, nem a entrega do resultado ao WhatsApp. Os cenários negativos de autenticação e validação também permanecem pendentes.
 
 ---
 
