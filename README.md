@@ -84,7 +84,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py`; regressão funcional do contrato interno concluída, dez cenários negativos aprovados (incluindo `503` para falhas de Storage e enfileiramento) e ausência de efeitos colaterais no Celery/Storage confirmada; persistência das associações, cenários negativos restantes, integração Baileys e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py`; regressão funcional do contrato interno concluída, onze cenários negativos aprovados (incluindo `503` para falhas de Storage, enfileiramento e token não configurado) e ausência de efeitos colaterais no Celery/Storage confirmada; persistência das associações, Teste 5 (> 15 MB), integração Baileys e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus, imagem e vídeo MP4: os três receberam HTTP 202, foram consumidos pelos respectivos workers Celery e tiveram os artefatos esperados persistidos no Supabase Storage. O vídeo foi processado em aproximadamente 30,63 segundos e gerou `sticker.webp` animado (`animated: true`); o resultado informou `audio_object: None`. A regressão funcional dos três tipos de mídia está concluída. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa da etapa anterior passou em 12/12/2026: **78 passed, 0 failed, 2 warnings, em 8,70 s**. O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
@@ -241,7 +241,7 @@ A credencial é carregada pela variável `INTERNAL_API_TOKEN`; um exemplo sem se
 
 As três requisições receberam HTTP `202 Accepted` no Postman, com `status: queued`, o respectivo `job_id`, `media_type` e comando `.make`. Os logs do Celery confirmam o estado `succeeded` e os uploads de saída com HTTP 200 para os três tipos. No caso do vídeo, o resultado registrado contém `animated: true` e `audio_object: None`, portanto esta execução gerou a figurinha animada sem um artefato de áudio separado.
 
-**Testes negativos manuais pelo Postman — 13/12/2026 e 14/12/2026:** dez cenários negativos e a verificação de ausência de efeitos colaterais foram executados e aprovados contra `POST /internal/v1/media`, com API local ativa. O teste de campo ausente foi repetido com Bearer Token válido para isolar a validação do corpo. O Teste 5 (arquivo acima de `MAX_UPLOAD_MB` / 15 MB) permanece pendente/ausente por ainda não haver uma imagem válida acima de 15 MB criada para o envio manual.
+**Testes negativos manuais pelo Postman — 13/12/2026 a 15/12/2026:** onze cenários negativos e a verificação de ausência de efeitos colaterais foram executados e aprovados contra `POST /internal/v1/media`, com API local ativa. O teste de campo ausente foi repetido com Bearer Token válido para isolar a validação do corpo. O Teste 5 (arquivo acima de `MAX_UPLOAD_MB` / 15 MB) permanece pendente/ausente por ainda não haver uma imagem válida acima de 15 MB criada para o envio manual.
 
 | Cenário | Resultado observado | Situação |
 | --- | --- | --- |
@@ -256,11 +256,12 @@ As três requisições receberam HTTP `202 Accepted` no Postman, com `status: qu
 | Ausência de efeitos colaterais em requisições rejeitadas (14/12/2026) | Envio sem Authorization (`No Auth`) retornou HTTP `401 Unauthorized` (`{"detail": "Credencial inválida."}`); worker Celery ativo desde `22:25:20` (`celery@PCGUERREIRO ready.`) não recebeu nenhuma tarefa durante as rejeições e nenhum objeto foi criado em `incoming/` no Supabase Storage | PASS |
 | Falha de Storage com `SUPABASE_SECRET_KEY` inválida (14/12/2026) | HTTP `503 Service Unavailable`; `{"detail": "Não foi possível enfileirar a mídia para processamento."}`; terminal: `INFO: 127.0.0.1:55344 - "POST /internal/v1/media HTTP/1.1" 503 Service Unavailable` | PASS |
 | Falha de enfileiramento com `REDIS_URL` indisponível (14/12/2026) | HTTP `503 Service Unavailable`; `{"detail": "Não foi possível enfileirar a mídia para processamento."}`; terminal: `INFO: 127.0.0.1:54967 - "POST /internal/v1/media HTTP/1.1" 503 Service Unavailable` | PASS |
+| `INTERNAL_API_TOKEN` não configurado / vazio (15/12/2026) | HTTP `503 Service Unavailable`; `{"detail": "Autenticação interna não está configurada."}`; terminal: `INFO: 127.0.0.1:56127 - "POST /internal/v1/media HTTP/1.1" 503 Service Unavailable` | PASS |
 | Arquivo de mídia válido acima de `MAX_UPLOAD_MB` (15 MB) | Não executado (imagem acima de 15 MB ainda não criada) | PENDENTE |
 
 Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mensagem de arquivo vazio; esse resultado não foi contabilizado como teste de MIME. O cenário foi repetido com um arquivo `.txt` contendo texto e então retornou HTTP 415, isolando corretamente a validação de formato.
 
-**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage e enfileiramento foram validados manualmente. Permanecem pendentes de validação manual o cenário `503` de `INTERNAL_API_TOKEN` não configurado e o Teste 5 (> 15 MB). A persistência dos metadados de origem e a comunicação com um processo Node.js/Baileys também continuam pendentes. Os metadados são recebidos e validados, mas ainda não são persistidos nem associados ao job; essa persistência pertence à seção 2.5 (Redis).
+**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage, enfileiramento e `INTERNAL_API_TOKEN` ausente foram validados manualmente. Entre os cenários negativos manuais, permanece pendente apenas o Teste 5 (> 15 MB). A persistência dos metadados de origem e a comunicação com um processo Node.js/Baileys também continuam pendentes. Os metadados são recebidos e validados, mas ainda não são persistidos nem associados ao job; essa persistência pertence à seção 2.5 (Redis).
 
 - [x] Criar e aprovar a especificação do contrato.
 - [x] Implementar `POST /internal/v1/media` com multipart e metadados obrigatórios.
@@ -272,7 +273,7 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 - [x] Validar a rota pelo Postman com imagem e confirmar a execução Celery e o objeto `sticker.webp` no Supabase Storage.
 - [x] Validar a rota pelo Postman com áudio OGG/Opus e confirmar a execução Celery e o objeto gerado no Supabase Storage.
 - [x] Validar a rota pelo Postman com vídeo MP4 e confirmar a execução Celery e o objeto `sticker.webp` animado no Supabase Storage.
-**Checklist de regressão negativa — Postman (13/12/2026–14/12/2026):**
+**Checklist de regressão negativa — Postman (13/12/2026–15/12/2026):**
 
 - [x] Enviar sem Authorization — HTTP 401.
 - [x] Enviar com Bearer Token inválido — HTTP 401.
@@ -285,7 +286,7 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 - [x] Omitir o próprio campo `file` — HTTP 422 (`body.file` ausente).
 - [x] Confirmar que requisições rejeitadas não criam objetos em `incoming/` nem publicam tarefas no Celery (validado em 14/12/2026 com worker ativo desde `22:25:20` e sem novos objetos no Supabase Storage).
 - [x] Exercitar falha de Storage e falha de enfileiramento, confirmando HTTP 503 e limpeza do objeto quando aplicável (falha de Storage e falha de enfileiramento com `REDIS_URL` indisponível validadas em 14/12/2026 com HTTP 503).
-- [ ] Validar comportamento com `INTERNAL_API_TOKEN` não configurado — esperado HTTP 503.
+- [x] Validar comportamento com `INTERNAL_API_TOKEN` não configurado — HTTP 503 (`{"detail": "Autenticação interna não está configurada."}`).
 - [ ] Validar a configuração do token em todos os ambientes de execução e documentar a chamada real pelo gateway.
 
 **Critério de conclusão:** testes automatizados executados localmente e regressão Postman positiva para imagem, áudio e vídeo, além dos cenários negativos aplicáveis. A regressão negativa manual está parcialmente concluída; os itens não marcados permanecem em backlog. A comunicação com um processo Node.js/Baileys permanece pendente e será validada nas seções 2.6 e 2.7.
