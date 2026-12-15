@@ -84,7 +84,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py`; regressão funcional do contrato interno concluída e seis cenários negativos aprovados; persistência das associações, cenários negativos restantes, integração Baileys e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py`; regressão funcional do contrato interno concluída e sete cenários negativos aprovados; persistência das associações, cenários negativos restantes, integração Baileys e entrega pelo WhatsApp ainda pendentes. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus, imagem e vídeo MP4: os três receberam HTTP 202, foram consumidos pelos respectivos workers Celery e tiveram os artefatos esperados persistidos no Supabase Storage. O vídeo foi processado em aproximadamente 30,63 segundos e gerou `sticker.webp` animado (`animated: true`); o resultado informou `audio_object: None`. A regressão funcional dos três tipos de mídia está concluída. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa da etapa anterior passou em 12/12/2026: **78 passed, 0 failed, 2 warnings, em 8,70 s**. O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
@@ -241,7 +241,7 @@ A credencial é carregada pela variável `INTERNAL_API_TOKEN`; um exemplo sem se
 
 As três requisições receberam HTTP `202 Accepted` no Postman, com `status: queued`, o respectivo `job_id`, `media_type` e comando `.make`. Os logs do Celery confirmam o estado `succeeded` e os uploads de saída com HTTP 200 para os três tipos. No caso do vídeo, o resultado registrado contém `animated: true` e `audio_object: None`, portanto esta execução gerou a figurinha animada sem um artefato de áudio separado.
 
-**Testes negativos manuais pelo Postman — 13/12/2026 e 14/12/2026:** seis cenários foram executados e aprovados contra `POST /internal/v1/media`, com API local ativa. O teste de campo ausente foi repetido com Bearer Token válido para isolar a validação do corpo. O Teste 5 (arquivo acima de `MAX_UPLOAD_MB` / 15 MB) permanece pendente/ausente por ainda não haver uma imagem válida acima de 15 MB criada para o envio manual.
+**Testes negativos manuais pelo Postman — 13/12/2026 e 14/12/2026:** sete cenários foram executados e aprovados contra `POST /internal/v1/media`, com API local ativa. O teste de campo ausente foi repetido com Bearer Token válido para isolar a validação do corpo. O Teste 5 (arquivo acima de `MAX_UPLOAD_MB` / 15 MB) permanece pendente/ausente por ainda não haver uma imagem válida acima de 15 MB criada para o envio manual.
 
 | Cenário | Resultado observado | Situação |
 | --- | --- | --- |
@@ -249,8 +249,9 @@ As três requisições receberam HTTP `202 Accepted` no Postman, com `status: qu
 | Bearer Token inválido | HTTP `401 Unauthorized`; `{"detail":"Credencial inválida."}` | PASS |
 | Campo obrigatório `sender_id` ausente, com token válido | HTTP `422 Unprocessable Content`; resposta FastAPI identifica `body.sender_id` como ausente | PASS |
 | Arquivo `.txt` com conteúdo | HTTP `415 Unsupported Media Type`; resposta informa os formatos aceitos | PASS |
-| Arquivo vazio (14/12/2026) | HTTP `400 Bad Request`; `{"detail": "O arquivo enviado está vazio."}` (`POST /internal/v1/media HTTP/1.1 400 Bad Request`) | PASS |
-| Mídia válida com comando não suportado (14/12/2026) | HTTP `400 Bad Request`; `{"detail": "Neste fluxo, use .make ou .make clean."}` (`POST /internal/v1/media HTTP/1.1 400 Bad Request`) | PASS |
+| Arquivo vazio (14/12/2026) | HTTP `400 Bad Request`; `{"detail": "O arquivo enviado está vazio."}`; terminal: `INFO: 127.0.0.1:55330 - "POST /internal/v1/media HTTP/1.1" 400 Bad Request` | PASS |
+| Mídia válida com comando não suportado (14/12/2026) | HTTP `400 Bad Request`; `{"detail": "Neste fluxo, use .make ou .make clean."}`; terminal: `INFO: 127.0.0.1:60811 - "POST /internal/v1/media HTTP/1.1" 400 Bad Request` | PASS |
+| Campos obrigatórios `chat_id`, `sender_id` e `message_id` ausentes (14/12/2026) | HTTP `422 Unprocessable Content`; resposta FastAPI identifica `body.chat_id`, `body.sender_id` e `body.message_id` como ausentes (`Field required`); terminal: `INFO: 127.0.0.1:50347 - "POST /internal/v1/media HTTP/1.1" 422 Unprocessable Content` | PASS |
 | Arquivo de mídia válido acima de `MAX_UPLOAD_MB` (15 MB) | Não executado (imagem acima de 15 MB ainda não criada) | PENDENTE |
 
 Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mensagem de arquivo vazio; esse resultado não foi contabilizado como teste de MIME. O cenário foi repetido com um arquivo `.txt` contendo texto e então retornou HTTP 415, isolando corretamente a validação de formato.
@@ -276,7 +277,7 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 - [ ] **Teste 5:** enviar arquivo de mídia válido acima de `MAX_UPLOAD_MB` (15 MB) — esperado HTTP 413 *(ausente no momento: imagem acima de 15 MB ainda não criada)*.
 - [x] Enviar arquivo vazio — HTTP 400 (`{"detail": "O arquivo enviado está vazio."}`).
 - [x] Enviar mídia válida com comando não suportado — HTTP 400 (`{"detail": "Neste fluxo, use .make ou .make clean."}`).
-- [ ] Omitir outros campos obrigatórios (`chat_id`, `message_id`, `command`) e confirmar HTTP 422.
+- [x] Omitir outros campos obrigatórios (`chat_id`, `message_id`) — HTTP 422 (`body.chat_id`, `body.sender_id` e `body.message_id` ausentes; `command` usa valor padrão `.make`).
 - [ ] Omitir o próprio campo `file` e confirmar HTTP 422.
 - [ ] Confirmar que requisições rejeitadas não criam objetos em `incoming/` nem publicam tarefas no Celery.
 - [ ] Exercitar falha de Storage e falha de enfileiramento, confirmando HTTP 503 e limpeza do objeto quando aplicável.
