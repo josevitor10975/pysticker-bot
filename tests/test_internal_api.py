@@ -65,8 +65,8 @@ def test_internal_media_accepts_valid_image_and_returns_public_job_fields(monkey
     client = _client(monkeypatch)
     calls = []
 
-    def enqueue(path, filename, content_type, command):
-        calls.append((path.read_bytes(), filename, content_type, command))
+    def enqueue(path, filename, content_type, command, origin_context):
+        calls.append((path.read_bytes(), filename, content_type, command, origin_context))
         return {
             "status": "queued",
             "job_id": "job-123",
@@ -91,7 +91,17 @@ def test_internal_media_accepts_valid_image_and_returns_public_job_fields(monkey
         "media_type": "image",
         "command": ".make",
     }
-    assert calls == [(b"image-bytes", "sample.png", "image/png", ".make")]
+    assert calls == [(
+        b"image-bytes",
+        "sample.png",
+        "image/png",
+        ".make",
+        {
+            "chat_id": "group@g.us",
+            "sender_id": "user@s.whatsapp.net",
+            "message_id": "message-123",
+        },
+    )]
 
 
 def test_internal_media_rejects_blank_origin_metadata_with_400(monkeypatch):
