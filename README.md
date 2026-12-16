@@ -1,12 +1,12 @@
 # PySticker Bot
 
-Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura planejada utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
+Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
 A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A integração ainda precisa ser instalada, executada e validada com uma sessão real do WhatsApp; até essa validação, a integração anterior com a WhatsApp Cloud API permanece no código.
 
 ## Comandos
 
-Envie o comando na legenda da imagem/vídeo ou responda diretamente à mensagem de mídia:
+Na versão inicial do gateway Baileys, envie o comando na legenda da própria mídia. Quando não houver comando explícito, o gateway utiliza `.make` por padrão. O suporte a comandos enviados como resposta a outra mensagem ainda está pendente. Os comandos `.make silent` e `.make sound` também ainda não são aceitos pelo endpoint interno atual.
 
 - `.make` — cria a figurinha; em vídeos, envia o áudio automaticamente quando existir.
 - `.make silent` — cria a figurinha sem enviar o áudio do vídeo.
@@ -240,7 +240,7 @@ A rota de desenvolvimento publica a tarefa Celery correspondente ao tipo de míd
 
 **Passo 1 de 7 — Preparar o núcleo reutilizável**
 
-Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baileys devem reutilizar o mesmo serviço Python. Assim, validação, armazenamento e publicação de tarefas não serão duplicados.
+A rota de desenvolvimento e a entrada Baileys utilizam o mesmo serviço Python `media_intake.py`. Assim, validação, armazenamento e publicação de tarefas não são duplicados.
 
 **Implementação registrada:** o serviço `app/services/media_intake.py` centraliza a validação da mídia e do comando, o upload do original para `incoming/<job_id>/`, a seleção da tarefa Celery e o enfileiramento. A rota `POST /dev/test-media` delega esse fluxo ao serviço e preserva a resposta HTTP 202. As tarefas Celery de imagem, áudio e vídeo permanecem como responsáveis pelo processamento.
 
@@ -265,7 +265,7 @@ Antes de conectar o WhatsApp, a rota de desenvolvimento e a futura entrada Baile
 
 Em todos os três cenários, a resposta da API confirmou `status: queued`, forneceu `job_id` e `task_id`, e o worker confirmou o download do original e o upload dos resultados com respostas HTTP 200 do Supabase. A resposta HTTP 202 representa aceite/enfileiramento; a conclusão foi confirmada separadamente pelos logs do Celery e pelos objetos no Storage.
 
-**Critério de conclusão:** atendido. A estrutura compartilhada foi implementada, os testes unitários dedicados foram executados, a suíte completa passou e a regressão manual de imagem, áudio e vídeo foi aprovada. A futura entrada Baileys deverá consumir esse mesmo núcleo, sem duplicar validação, upload ou publicação de tarefas.
+**Critério de conclusão:** atendido. A estrutura compartilhada foi implementada, os testes unitários dedicados foram executados, a suíte completa passou e a regressão manual de imagem, áudio e vídeo foi aprovada. A entrada Baileys consome esse mesmo núcleo por meio de `POST /internal/v1/media`, sem duplicar validação, upload ou publicação de tarefas.
 
 #### 2.4 — Definir e implementar o contrato interno Node.js ↔ Python
 
@@ -385,35 +385,42 @@ Resultado informado: **57 passed, 0 failed, 2 warnings em 5,79 s**. Os avisos s�
 
 **Passo 4 de 7 — Criar a camada de comunicação**
 
-O gateway será um serviço Node.js independente. Ele cuidará da sessão WhatsApp e da comunicação, sem executar processamento de mídia.
+O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão WhatsApp e da comunicação com a API, sem executar processamento de mídia.
 
-- [ ] Criar a estrutura do serviço Node.js independente.
-- [ ] Integrar Baileys e configurar autenticação por QR Code.
-- [ ] Persistir a sessão em armazenamento privado e durável.
-- [ ] Receber mensagens de texto, imagens, vídeos e áudios.
-- [ ] Interpretar os comandos `.make`, `.make silent`, `.make sound` e `.make clean`.
-- [ ] Identificar `chat_id`, `sender_id` e `message_id) de cada evento.
-- [ ] Obter a mídia recebida e encaminhá-la à API conforme o contrato da seção 2.4.
-- [ ] Implementar reconexão e tratamento de sessão desconectada.
-- [ ] Manter credenciais e arquivos de autenticação fora do Git.
+- [x] Criar a estrutura do serviço Node.js independente e declarar suas dependências.
+- [x] Integrar Baileys e configurar autenticação por QR Code.
+- [x] Persistir a sessão localmente em diretório privado ignorado pelo Git.
+- [x] Implementar recepção e download de imagens, vídeos e áudios OGG/Opus.
+- [x] Interpretar `.make` na legenda e utilizar esse comando como padrão quando ausente.
+- [x] Identificar `chat_id`, `sender_id` e `message_id` de cada evento.
+- [x] Encaminhar a mídia à API conforme o contrato da seção 2.4.
+- [x] Implementar reconexão e tratamento de sessão desconectada.
+- [x] Manter credenciais e arquivos de autenticação fora do Git.
+- [x] Adicionar testes unitários para extração de mídia e metadados.
+- [ ] Instalar dependências, executar os testes locais e validar a conexão por QR Code com uma sessão real.
+- [ ] Validar o recebimento de uma mídia real pelo gateway.
 
-**Critério de conclusão:** o gateway conecta por QR Code, recebe eventos e encaminha solicitações válidas à API, sem processar mídia localmente.
+**Limites da primeira versão:** o comando é lido da legenda da mídia; comandos enviados como resposta a outra mensagem e os modos `.make silent` / `.make sound` ainda não foram integrados ao gateway.
+
+**Critério de conclusão:** a implementação do serviço está concluída. A validação operacional depende da execução local, da autenticação por QR Code e do recebimento real de mídia.
 
 #### 2.7 — Integrar o recebimento real ao fluxo Celery
 
 **Passo 5 de 7 — Conectar Baileys, FastAPI, Storage e workers**
 
-- [ ] Criar a rota interna de produção conforme o contrato definido.
-- [ ] Validar a origem das requisições recebidas do gateway.
-- [ ] Reutilizar o serviço compartilhado da seção 2.3.
-- [ ] Armazenar a mídia original em `incoming/<job_id>/`.
-- [ ] Publicar a tarefa Celery correspondente ao tipo de mídia.
-- [ ] Retornar rapidamente ao gateway com `job_id) e confirmação de enfileiramento.
-- [ ] Remover o processamento pesado do ciclo da requisição.
-- [ ] Preservar os estados de feedback sem afirmar sucesso antes da entrega.
-- [ ] Manter `POST /dev/test-media` como caminho independente de diagnóstico.
+- [x] Criar a rota interna `POST /internal/v1/media` conforme o contrato definido.
+- [x] Validar a origem das requisições por Bearer Token compartilhado.
+- [x] Reutilizar o serviço compartilhado `media_intake.py`.
+- [x] Armazenar a mídia original em `incoming/<job_id>/`.
+- [x] Publicar a tarefa Celery correspondente ao tipo de mídia.
+- [x] Retornar HTTP 202 ao gateway com `job_id` e confirmação de enfileiramento.
+- [x] Manter o processamento pesado fora do ciclo da requisição.
+- [x] Manter `POST /dev/test-media` como caminho independente de diagnóstico.
+- [ ] Configurar o token compartilhado e comprovar uma chamada real originada pelo gateway.
+- [ ] Confirmar, nessa execução, o contexto no Redis e o consumo da tarefa pelo Celery a partir de uma mídia recebida no WhatsApp.
 
-**Critério de conclusão:** uma mídia recebida pelo gateway é armazenada e enfileirada; a API não aguarda o worker terminar.
+**Critério de conclusão:** a implementação do endpoint e do cliente está concluída, mas a integração operacional ponta a ponta ainda depende da validação local com uma sessão real do WhatsApp.
+
 
 #### 2.8 — Implementar callback de conclusão e entrega pelo WhatsApp
 
@@ -486,7 +493,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e áudio OGG/Opus e vídeo MP4 em 11/12/2026. O webhook continua síncrono. A integração Baileys ainda não foi implementada; o código continua usando a WhatsApp Cloud API.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e áudio OGG/Opus e vídeo MP4 em 11/12/2026. O webhook continua síncrono. O gateway Baileys está implementado em `gateway/`, mas sua execução com sessão real e a migração do webhook legado ainda não foram validadas.
 
 ### Configurar Redis Cloud
 
@@ -547,11 +554,11 @@ O comando inicia o worker e consome tarefas da fila. Com o worker ativo, envie u
 - FFmpeg e FFprobe instalados e disponíveis no PATH
 - Credenciais do Supabase Storage
 
-### Gateway WhatsApp (planejado)
+### Gateway WhatsApp
 
-- Node.js 22+
+- Node.js 20 ou superior.
 - Uma conta WhatsApp para vincular ao gateway por QR Code; recomenda-se um número secundário dedicado.
-- Baileys será instalado e executado no serviço Node.js quando a etapa 2.6 for implementada.
+- Baileys, dotenv, pino e qrcode-terminal (dependências declaradas em `gateway/package.json`).
 
 Não é necessário contratar mensalidade de provedor de API nem configurar CNPJ para a integração Baileys. Essa alternativa é não oficial e está sujeita a bloqueios e alterações de compatibilidade.
 
@@ -586,11 +593,11 @@ uvicorn app.main:app --reload --port 8000
 
 **Integração atual:** enquanto a migração não for concluída, o webhook existente continua vinculado à WhatsApp Cloud API e depende da configuração de callback da Meta.
 
-**Integração planejada:** após a implementação da etapa 2.6, o gateway Node.js será iniciado separadamente e manterá a sessão Baileys. O comando de inicialização e as variáveis próprias do gateway serão documentados quando esse serviço for criado. Não há ainda um comando de execução Baileys neste repositório.
+**Gateway Baileys:** a estrutura está em `gateway/`. Para iniciar, abra outro terminal PowerShell, entre na pasta `gateway`, execute `npm install`, copie `.env.example` para `.env`, configure `INTERNAL_API_TOKEN` com o mesmo valor usado pela API Python e execute `npm start`. Na primeira execução, leia o QR Code com o WhatsApp do número dedicado ao bot. Consulte `gateway/README.md` para os detalhes.
 
 ## Testes
 
-Testes automatizados (sem acessar serviços externos):
+Testes automatizados do backend Python (sem acessar serviços externos):
 
 ```powershell
 pytest -q
@@ -603,6 +610,12 @@ python -m scripts.supabase_storage_smoke_test
 ```
 
 O smoke test faz upload de um PNG pequeno, baixa o mesmo objeto, compara o conteúdo e tenta removê-lo ao final. Ele não imprime nem solicita as credenciais.
+
+Testes do gateway Node.js (na pasta `gateway/`):
+
+```powershell
+npm test
+```
 
 ## Estrutura do projeto
 
@@ -623,11 +636,19 @@ app/                         # Backend Python atual
 ├── services/storage_service.py
 └── utils/storage.py
 tests/
+gateway/                     # Gateway WhatsApp Node.js + Baileys
+├── src/
+│   ├── config.js
+│   ├── media.js
+│   ├── python-api.js
+│   ├── whatsapp.js
+│   └── index.js
+└── test/media.test.js
 ```
 
 ## Limitações e segurança
 
-- A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
+- O gateway Node.js + Baileys possui estrutura inicial implementada. A instalação, os testes locais e a conexão real com o WhatsApp ainda estão pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original é armazenada no Redis com TTL de 10 minutos; gravação, recuperação após reinício do processo da API, consumo e exclusão foram validados com Redis Cloud real em 15/12/2026. A expiração automática após os 10 minutos permanece em backlog.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
 - A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
@@ -638,7 +659,7 @@ tests/
 - O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento do vídeo e do áudio extraído foram validados pela rota de desenvolvimento. A entrega pelo WhatsApp permanece pendente.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
-- Na futura integração Baileys, proteja a comunicação entre gateway e API e mantenha os arquivos da sessão fora do Git.
+- O gateway utiliza `INTERNAL_API_TOKEN` para autenticar as chamadas à API Python. Mantenha o mesmo segredo nos dois serviços, use HTTPS fora do ambiente local e nunca versione `gateway/.env` ou `gateway/.auth/`.
 - Adicione monitoramento, rate limiting, retries e limites adequados antes de expor o serviço publicamente.
 - `.make clean` depende do pacote `rembg` e pode exigir recursos adicionais na primeira execução.
 
