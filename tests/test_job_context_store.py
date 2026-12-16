@@ -59,7 +59,8 @@ def test_get_job_context_returns_decoded_context(monkeypatch):
 
 
 def test_get_job_context_returns_none_when_key_is_missing(monkeypatch):
-    monkeypatch.setattr(job_context_store, "_client", FakeRedis())
+    client = FakeRedis()
+    monkeypatch.setattr(job_context_store, "_client", lambda: client)
     assert job_context_store.get_job_context("missing") is None
 
 
