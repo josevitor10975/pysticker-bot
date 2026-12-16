@@ -97,7 +97,10 @@ export async function startWhatsAppGateway(config, logger) {
 
     const { state, saveCreds } = await useMultiFileAuthState(config.authDirectory);
     socket = makeWASocket({
-      auth: state,
+      auth: {
+        creds: state.creds,
+        keys: state.keys,
+      },
       logger,
       markOnlineOnConnect: false,
       syncFullHistory: false,
