@@ -74,6 +74,11 @@ async def receive_internal_media(
                     filename,
                     file.content_type or "",
                     command,
+                    {
+                        "chat_id": chat_id,
+                        "sender_id": sender_id,
+                        "message_id": message_id,
+                    },
                 )
             except MediaIntakeError as exc:
                 raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
