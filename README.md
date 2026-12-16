@@ -2,7 +2,7 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A integração ainda precisa ser instalada, executada e validada com uma sessão real do WhatsApp; até essa validação, a integração anterior com a WhatsApp Cloud API permanece no código.
+A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A instalação das dependências e os testes unitários locais foram concluídos; a conexão e a validação do fluxo com uma sessão real do WhatsApp ainda estão pendentes. Até essa validação, a integração anterior com a WhatsApp Cloud API permanece no código.
 
 ## Comandos
 
@@ -84,7 +84,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo, entrada compartilhada `media_intake.py` e persistência das associações temporárias no Redis implementados; testes automatizados da migração aprovados (57 testes no recorte executado). A persistência, leitura após reinício da API, consumo, exclusão e configuração do TTL da associação `pending-media` foram validados manualmente com Redis Cloud real em 15/12/2026. Permanecem pendentes a expiração automática real, recuperação do contexto de job após reinício, Teste 5 (> 15 MB), validação operacional do gateway Baileys e entrega pelo WhatsApp. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo, entrada compartilhada `media_intake.py` e persistência das associações no Redis implementados. Em 16/12/2026, a persistência e leitura real do `job-context` foram confirmadas no Redis Cloud: os cinco metadados obrigatórios estavam presentes, o job estava `completed` e o TTL restante era de 85.799 segundos (configuração padrão de 24 horas). A validação de recuperação após reinício da API permanece pendente. Também permanecem pendentes a expiração automática real de `pending-media`, Teste 5 (> 15 MB), validação operacional do gateway Baileys e entrega pelo WhatsApp. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus, imagem e vídeo MP4: os três receberam HTTP 202, foram consumidos pelos respectivos workers Celery e tiveram os artefatos esperados persistidos no Supabase Storage. O vídeo foi processado em aproximadamente 30,63 segundos e gerou `sticker.webp` animado (`animated: true`); o resultado informou `audio_object: None`. A regressão funcional dos três tipos de mídia está concluída. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa passou em 15/12/2026: **88 passed, 0 failed, 2 warnings, em 13,00 s** (incluindo os testes do endpoint interno `POST /internal/v1/media`). O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
@@ -96,6 +96,7 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 #### Prioridade 1 — Fechar as validações da infraestrutura atual
 
 - [ ] **Teste 5 do endpoint interno:** enviar pelo Postman um arquivo de mídia válido com tamanho superior a 15 MB e confirmar HTTP 413, sem criar objeto em `incoming/` nem publicar tarefa no Celery.
+- [x] Confirmar a persistência e leitura do `job-context` no Redis Cloud real, incluindo `chat_id`, `sender_id`, `message_id`, `media_type` e `command` (16/12/2026).
 - [ ] Validar a recuperação do `job-context` após reinicialização da API, usando Redis Cloud real.
 - [ ] Aguardar os 600 segundos completos e comprovar a expiração automática da associação `pending-media` no Redis Cloud.
 - [ ] Corrigir a ordem/atomicidade da autorização no consumo de `pending-media`: garantir que somente o `sender_id` proprietário possa consumir e remover a associação, evitando que uma resposta de outro participante invalide a mídia pendente.
@@ -347,6 +348,7 @@ O Redis manterá a correlação entre a solicitação recebida e a conversa que 
 - [x] Definir chaves e estrutura de dados versionada com namespace por job (`pysticker:job-context:v1:<job_id>`).
 - [x] Configurar TTL por `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos) para o contexto do job.
 - [x] Implementar a persistência das associações `pending-media` fora do processo da API; gravação e recuperação após reinício do processo da API validadas com Redis Cloud real em 15/12/2026.
+- [x] Consultar um `job-context` real no Redis Cloud e confirmar os cinco campos obrigatórios, o estado final e o TTL restante (16/12/2026).
 - [ ] Validar a recuperação do contexto `job-context` após reinício da API com Redis Cloud real.
 - [x] Isolar os arquivos temporários de processamento por job usando `TemporaryDirectory` nas tarefas Celery.
 - [x] Criar testes automatizados para gravação, leitura, consumo, exclusão, TTL configurado e rejeição de payloads inválidos.
@@ -369,6 +371,20 @@ Resultado informado: **56 passed, 0 failed, 2 warnings em 8,50 s**. Os avisos s�
 
 Resultado informado: **57 passed, 0 failed, 2 warnings em 5,79 s**. Os avisos são de depreciação de `opentelemetry._logs` e do uso de HTTPX com `starlette.testclient`; não causaram falhas.
 
+**Validação manual do contexto de job no Redis Cloud real — 16/12/2026:** após uma solicitação de áudio aceita pelo endpoint interno, foi consultada diretamente a chave versionada correspondente ao job usando um pequeno script Python no ambiente virtual do projeto e a configuração `settings.redis_url`. Nenhuma ferramenta adicional, Redis CLI, Redis Insight ou Docker foi necessária.
+
+- Job ID: `8010c7931233426eb214f69ab5d049c9`.
+- Chave consultada: `pysticker:job-context:v1:8010c7931233426eb214f69ab5d049c9`.
+- Host resolvido pela configuração: `birds-lighthearted-kittenish-25172.db.redis.io`, porta `12111` (sem registrar credenciais).
+- Resultado de `GET`: registro encontrado e JSON válido.
+- `chat_id`, `sender_id`, `message_id`, `media_type` e `command`: todos presentes.
+- `media_type`: `audio`.
+- `command`: `.make`.
+- `status`: `completed`.
+- Resultado de `TTL`: `85.799` segundos restantes, coerente com o TTL padrão de 86.400 segundos (24 horas).
+
+O script exibiu apenas a presença dos identificadores de origem, sem imprimir seus valores. A validação comprova que o contexto foi gravado e recuperado do Redis Cloud real e que o job avançou até o estado `completed`. **Não comprova recuperação após reinício da API**, pois esse cenário ainda não foi executado. O estado `completed` também representa conclusão do processamento no backend, não confirmação de entrega da figurinha ao WhatsApp.
+
 **Validação manual com Redis Cloud real — 15/12/2026:** foram executados testes diretamente no serviço `app/services/pending_media_store.py`, pelo terminal Python (não pelo Postman, pois essas operações são internas e não correspondem a endpoints HTTP).
 
 - [x] Registrar uma associação com `save_pending_media()` e recuperá-la com `get_pending_media()`.
@@ -378,9 +394,9 @@ Resultado informado: **57 passed, 0 failed, 2 warnings em 5,79 s**. Os avisos s�
 - [x] Consultar o TTL da chave e confirmar a configuração de **600 segundos (10 minutos)**.
 - [ ] **Backlog:** aguardar os 600 segundos completos e confirmar que o Redis remove automaticamente a associação expirada.
 
-**Limitações ainda abertas:** a recuperação após reinício do `job-context` ainda não foi validada com Redis Cloud real. O teste de TTL realizado confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook continua síncrono e ainda não publica tarefas nesse fluxo. Também não existe ainda um consumidor do contexto do job para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
+**Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook continua síncrono e ainda não publica tarefas nesse fluxo. Também não existe ainda um consumidor do contexto do job para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
 
-**Critério de conclusão:** o contexto necessário para responder ao usuário deve ser recuperável pelo `job_id`, inclusive após reiniciar a API enquanto o TTL estiver válido. Esse critério ainda depende da validação real do `job-context` e da integração completa com o gateway.
+**Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. Ainda é necessário comprovar a recuperação após reinício da API e integrar o consumo desse contexto ao callback de conclusão e à entrega pelo gateway.
 
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
 
@@ -650,12 +666,12 @@ gateway/                     # Gateway WhatsApp Node.js + Baileys
 
 ## Limitações e segurança
 
-- O gateway Node.js + Baileys possui estrutura inicial implementada. A instalação, os testes locais e a conexão real com o WhatsApp ainda estão pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
+- O gateway Node.js + Baileys possui estrutura inicial implementada; a instalação das dependências e os testes unitários locais foram concluídos. A conexão real com o WhatsApp e a validação ponta a ponta ainda estão pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original é armazenada no Redis com TTL de 10 minutos; gravação, recuperação após reinício do processo da API, consumo e exclusão foram validados com Redis Cloud real em 15/12/2026. A expiração automática após os 10 minutos permanece em backlog.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
 - A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
 - O webhook legado continua processando a mídia de forma síncrona; a migração do armazenamento das associações para Redis foi implementada, mas não transforma o webhook em fluxo Celery.
-- A persistência das associações depende da disponibilidade do Redis. A recuperação da associação `pending-media` após reinício do processo da API foi validada manualmente com Redis Cloud real; a recuperação do `job-context` e a expiração automática de `pending-media` ainda estão pendentes.
+- A persistência das associações depende da disponibilidade do Redis. A gravação e leitura do `job-context` foram confirmadas no Redis Cloud real em 16/12/2026, com os cinco campos obrigatórios presentes e TTL restante de 85.799 segundos; a recuperação desse contexto após reinício da API e a expiração automática de `pending-media` ainda estão pendentes.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
 - O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento do vídeo e do áudio extraído foram validados pela rota de desenvolvimento. A entrega pelo WhatsApp permanece pendente.
