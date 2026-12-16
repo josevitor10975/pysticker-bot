@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     enable_dev_routes: bool = False
     redis_url: str = "redis://localhost:6379/0"
     celery_result_backend: str | None = None
+    job_context_ttl_seconds: int = 86400
     supabase_url: str = ""
     supabase_secret_key: str = ""
 
