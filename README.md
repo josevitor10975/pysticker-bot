@@ -84,7 +84,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py`; regressão funcional do contrato interno concluída, onze cenários negativos aprovados (incluindo `503` para falhas de Storage, enfileiramento e token não configurado) e ausência de efeitos colaterais no Celery/Storage confirmada; persistência das associações, Teste 5 (> 15 MB), integração Baileys e entrega pelo WhatsApp ainda pendentes. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo, entrada compartilhada `media_intake.py` e persistência das associações temporárias no Redis implementados; testes automatizados da migração aprovados (57 testes no recorte executado). Permanecem pendentes a validação de recuperação após reinício com Redis Cloud real, Teste 5 (> 15 MB), integração Baileys e entrega pelo WhatsApp. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
 **Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus, imagem e vídeo MP4: os três receberam HTTP 202, foram consumidos pelos respectivos workers Celery e tiveram os artefatos esperados persistidos no Supabase Storage. O vídeo foi processado em aproximadamente 30,63 segundos e gerou `sticker.webp` animado (`animated: true`); o resultado informou `audio_object: None`. A regressão funcional dos três tipos de mídia está concluída. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa passou em 15/12/2026: **88 passed, 0 failed, 2 warnings, em 13,00 s** (incluindo os testes do endpoint interno `POST /internal/v1/media`). O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
@@ -170,7 +170,7 @@ A implementação de armazenamento do webhook está presente em `app/api/whatsap
 5. O sticker e, quando houver, o áudio são enviados para `generated/<job_id>/`.
 6. O cliente da Cloud API envia os arquivos ao chat e o webhook tenta remover os objetos remotos ao final.
 
-A associação entre a mensagem e o objeto remoto continua no dicionário Python `PENDING_MEDIA`, com expiração de 10 minutos. Reiniciar a API apaga essas associações. A limpeza automática de arquivos abandonados antes de receber `.make` permanece pendente.
+A associação entre a mensagem e o objeto remoto é persistida no Redis pela chave versionada `pysticker:pending-media:v1:<message_id>`, com TTL de 10 minutos. O webhook recupera e consome a associação ao receber um comando em resposta à mensagem original; comandos enviados diretamente na legenda removem a associação após iniciar o processamento. A persistência foi coberta por testes automatizados com Redis simulado; a recuperação após reinício ainda precisa ser validada com Redis Cloud real. A limpeza automática de arquivos abandonados antes de receber `.make` permanece pendente.
 Os diretórios `incoming/` e `generated/` são prefixos lógicos dentro do bucket, não diretórios que precisam ser criados manualmente no painel.
 
 **Tarefas Celery de mídia:**
@@ -297,13 +297,13 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 
 O Redis manterá a correlação entre a solicitação recebida e a conversa que deverá receber a resposta. Os arquivos binários continuarão no Supabase Storage.
 
-- [ ] Substituir o dicionário em memória `PENDING_MEDIA` por armazenamento temporário no Redis.
+- [x] Substituir o dicionário em memória `PENDING_MEDIA` por armazenamento temporário no Redis (`pysticker:pending-media:v1:<message_id>`), com TTL de 600 segundos.
 - [x] Associar cada job recebido por `POST /internal/v1/media` ao `chat_id`, `sender_id` e `message_id` de origem.
 - [x] Definir chaves e estrutura de dados versionada com namespace por job (`pysticker:job-context:v1:<job_id>`).
 - [x] Configurar TTL por `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos) para o contexto do job.
-- [ ] Garantir que reiniciar a API não apague associações ainda válidas.
+- [x] Implementar a persistência das associações fora do processo da API; a recuperação após reinício ainda depende de validação manual com Redis Cloud real.
 - [x] Isolar os arquivos temporários de processamento por job usando `TemporaryDirectory` nas tarefas Celery.
-- [ ] Criar testes para gravação, leitura, expiração e recuperação das associações.
+- [x] Criar testes automatizados para gravação, leitura, consumo, exclusão, TTL configurado e rejeição de payloads inválidos.
 
 **Implementação no fluxo de entrada e nas tarefas Celery — 15/12/2026:** `media_intake.py` persiste os metadados de origem (`chat_id`, `sender_id`, `message_id`, `media_type` e `command`) no Redis quando recebe `origin_context`. O contexto utiliza a chave versionada `pysticker:job-context:v1:<job_id>` e TTL configurável por `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos). As tarefas de imagem, áudio e vídeo agora atualizam o estado para `processing`, `completed` ou `failed`; quando concluídas, registram também os caminhos dos objetos gerados. A atualização preserva o TTL restante em vez de reiniciá-lo.
 
@@ -315,7 +315,15 @@ O Redis manterá a correlação entre a solicitação recebida e a conversa que 
 
 Resultado informado: **56 passed, 0 failed, 2 warnings em 8,50 s**. Os avisos são de depreciação do módulo `opentelemetry._logs` e do uso de HTTPX com `starlette.testclient`; não causaram falhas.
 
-**Limitações ainda abertas:** o webhook legado da WhatsApp Cloud API continua usando o dicionário em memória `PENDING_MEDIA`; portanto, a migração desse caminho para Redis ainda não está concluída. Os testes automatizados usam Redis simulado e não comprovam a recuperação após reinício da API nem a expiração efetiva com Redis Cloud real. Também não existe ainda um consumidor do contexto para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
+**Validação automatizada local — 15/12/2026:** após a migração do webhook, foram executados os testes de armazenamento de mídias pendentes, integração do webhook, contexto dos jobs, entrada compartilhada e endpoint interno. Comando executado:
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m pytest -q tests/test_pending_media_store.py tests/test_whatsapp_pending_media.py tests/test_job_context_store.py tests/test_media_intake.py tests/test_internal_api.py
+```
+
+Resultado informado: **57 passed, 0 failed, 2 warnings em 5,79 s**. Os avisos são de depreciação de `opentelemetry._logs` e do uso de HTTPX com `starlette.testclient`; não causaram falhas.
+
+**Limitações ainda abertas:** os testes automatizados usam Redis simulado e não comprovam a recuperação após reinício da API nem a expiração efetiva com Redis Cloud real. A associação temporária do webhook legado foi migrada para Redis, mas o webhook continua síncrono e ainda não publica tarefas nesse fluxo. Também não existe ainda um consumidor do contexto do job para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
 
 **Critério de conclusão:** o contexto necessário para responder ao usuário deve ser recuperável pelo `job_id`, inclusive após reiniciar a API enquanto o TTL estiver válido. Esse critério ainda depende da migração do caminho legado e de validação com Redis real.
 
@@ -566,11 +574,11 @@ tests/
 ## Limitações e segurança
 
 - A integração Baileys e o gateway Node.js ainda não foram implementados; o código atual continua utilizando a WhatsApp Cloud API.
-- A associação entre uma resposta e a mídia original ainda usa cache em memória com expiração. Reiniciar o processo limpa esse cache.
+- A associação entre uma resposta e a mídia original é armazenada no Redis com TTL de 10 minutos; a recuperação após reinício da API ainda aguarda validação manual com Redis Cloud real.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
 - A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
-- O processamento via Celery e a migração de `PENDING_MEDIA` para Redis permanecem pendentes.
-- O cache que associa mensagens aos objetos remotos desaparece quando a API reinicia.
+- O webhook legado continua processando a mídia de forma síncrona; a migração do armazenamento das associações para Redis foi implementada, mas não transforma o webhook em fluxo Celery.
+- A persistência das associações depende da disponibilidade do Redis; a recuperação após reinício ainda não foi validada manualmente com Redis Cloud real.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
 - O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento do vídeo e do áudio extraído foram validados pela rota de desenvolvimento. A entrega pelo WhatsApp permanece pendente.
