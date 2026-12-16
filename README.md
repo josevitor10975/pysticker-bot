@@ -89,6 +89,48 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 
 **Estado técnico atual:** a rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Após a extração de `app/services/media_intake.py`, a regressão manual pelo Postman foi repetida em 12/12/2026 para os três tipos: a API retornou HTTP 202 e `job_id`, o worker real conectado ao Redis Cloud executou as tarefas correspondentes e os resultados foram persistidos em `generated/<job_id>/` no Supabase Storage. O vídeo gerou `sticker.webp` e `audio.ogg`. Em 13/12/2026, o endpoint interno `POST /internal/v1/media` foi validado pelo Postman com áudio OGG/Opus, imagem e vídeo MP4: os três receberam HTTP 202, foram consumidos pelos respectivos workers Celery e tiveram os artefatos esperados persistidos no Supabase Storage. O vídeo foi processado em aproximadamente 30,63 segundos e gerou `sticker.webp` animado (`animated: true`); o resultado informou `audio_object: None`. A regressão funcional dos três tipos de mídia está concluída. Nenhum desses testes utilizou um cliente Node.js/Baileys. A suíte automatizada completa passou em 15/12/2026: **88 passed, 0 failed, 2 warnings, em 13,00 s** (incluindo os testes do endpoint interno `POST /internal/v1/media`). O webhook da WhatsApp Cloud API continua síncrono e ainda não publica tarefas nesse fluxo.
 
+### Backlog consolidado
+
+Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona como uma visão geral do trabalho pendente; os checklists detalhados das etapas abaixo continuam sendo a referência para execução e evidências. Um item só deve ser marcado como concluído após implementação e validação correspondente.
+
+#### Prioridade 1 — Fechar as validações da infraestrutura atual
+
+- [ ] **Teste 5 do endpoint interno:** enviar pelo Postman um arquivo de mídia válido com tamanho superior a 15 MB e confirmar HTTP 413, sem criar objeto em `incoming/` nem publicar tarefa no Celery.
+- [ ] Validar a recuperação do `job-context` após reinicialização da API, usando Redis Cloud real.
+- [ ] Aguardar os 600 segundos completos e comprovar a expiração automática da associação `pending-media` no Redis Cloud.
+- [ ] Corrigir a ordem/atomicidade da autorização no consumo de `pending-media`: garantir que somente o `sender_id` proprietário possa consumir e remover a associação, evitando que uma resposta de outro participante invalide a mídia pendente.
+- [ ] Validar `INTERNAL_API_TOKEN` e as credenciais `SUPABASE_URL` / `SUPABASE_SECRET_KEY` em todos os ambientes de execução, sem versionar valores secretos.
+
+#### Prioridade 2 — Implementar a integração WhatsApp com Baileys
+
+- [ ] Criar o serviço Node.js independente e integrar Baileys com autenticação por QR Code.
+- [ ] Persistir a sessão em armazenamento privado e durável, mantendo credenciais fora do Git.
+- [ ] Receber mensagens e mídias, interpretar os comandos e identificar `chat_id`, `sender_id` e `message_id`.
+- [ ] Implementar reconexão e tratamento de sessões desconectadas.
+- [ ] Conectar o gateway à API Python usando o contrato interno e validar a origem das requisições.
+- [ ] Integrar o recebimento real ao serviço compartilhado `media_intake.py` e ao fluxo Celery, preservando o feedback ao usuário.
+
+#### Prioridade 3 — Concluir o processamento e a entrega
+
+- [ ] Implementar callback HTTP autenticado do backend para o gateway, com estado do job, referências dos arquivos e metadados de origem.
+- [ ] Fazer o gateway recuperar os resultados em `generated/<job_id>/` e enviar a figurinha ao chat correto.
+- [ ] Implementar a entrega do áudio OGG/Opus associado à figurinha animada, conforme o formato suportado pelo Baileys.
+- [ ] Diferenciar os estados `processed` e `delivered`, tratando falhas de entrega sem reportar sucesso prematuramente.
+- [ ] Validar o fluxo ponta a ponta com imagem, áudio e vídeo, incluindo a figurinha sonora.
+- [ ] Testar concorrência entre chats/usuários, eventos duplicados, reinicializações e falhas em cada etapa.
+- [ ] Executar a suíte automatizada completa após a integração e registrar as evidências.
+- [ ] Remover a integração e as configurações da WhatsApp Cloud API somente depois que a migração Baileys estiver validada.
+
+#### Prioridade 4 — Confiabilidade e operação
+
+- [ ] Implementar idempotência para eventos recebidos e evitar jobs ou envios duplicados.
+- [ ] Configurar retries com backoff e distinguir falhas temporárias de permanentes.
+- [ ] Definir limites de concorrência e consumo de recursos dos workers.
+- [ ] Implementar recuperação de tarefas interrompidas.
+- [ ] Implementar limpeza automática de mídias abandonadas e arquivos temporários no Supabase Storage.
+- [ ] Melhorar logs e monitoramento operacional.
+- [ ] Consolidar a persistência e o rastreamento do ciclo de vida dos jobs.
+
 ### Etapa 1 — Feedback ao usuário
 
 **Status: Concluída**
