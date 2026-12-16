@@ -305,6 +305,14 @@ O Redis manterá a correlação entre a solicitação recebida e a conversa que 
 - [ ] Isolar os arquivos temporários de cada job para evitar colisões.
 - [ ] Criar testes para gravação, leitura, expiração e recuperação das associações.
 
+**Validação automatizada direcionada — 15/12/2026:** após a correção do mock Redis no teste `test_get_job_context_returns_none_when_key_is_missing`, a execução dos testes relacionados ao contexto do job e ao contrato de entrada foi concluída com **39 passed, 0 failed, 2 warnings em 5,30 s**. Comando executado:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_job_context_store.py tests/test_media_intake.py tests/test_internal_api.py
+```
+
+A correção garante que o teste injete um cliente simulado por meio da função esperada por `job_context_store._client`. O resultado confirma a regressão dos três módulos de teste, mas não representa validação ponta a ponta com Redis real nem comprova a integração do armazenamento de contexto ao fluxo de entrada. A persistência e recuperação efetivas das associações continuam pendentes de integração e validação.
+
 **Critério de conclusão:** o contexto necessário para responder ao usuário pode ser recuperado pelo `job_id`, mesmo após reiniciar a API, enquanto o TTL estiver válido.
 
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
