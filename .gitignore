@@ -6,3 +6,8 @@ storage/uploads/*
 storage/stickers/*
 !storage/uploads/.gitkeep
 !storage/stickers/.gitkeep
+
+# Node.js WhatsApp gateway
+gateway/node_modules/
+gateway/.env
+gateway/.auth/

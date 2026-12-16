@@ -1,0 +1,20 @@
+{
+  "name": "pysticker-whatsapp-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gateway WhatsApp Baileys para o backend Python do PySticker Bot",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.2.3",
+    "dotenv": "16.6.1",
+    "pino": "9.6.0",
+    "qrcode-terminal": "0.12.0"
+  }
+}

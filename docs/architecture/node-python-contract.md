@@ -1,7 +1,7 @@
 # Contrato interno Node.js ↔ Python — PySticker Bot
 
-**Status:** contrato v1 aprovado; endpoint e autenticação implementados; testes automatizados criados, aguardando execução local.  
-**Escopo:** estabelecer a entrada HTTP do futuro gateway Node.js + Baileys no backend FastAPI.  
+**Status:** contrato v1 implementado no backend e consumido pelo gateway Node.js; validação automatizada local e integração com sessão real do WhatsApp ainda pendentes.  
+**Escopo:** estabelecer a entrada HTTP do gateway Node.js + Baileys no backend FastAPI.  
 **Referência do roadmap:** Etapa 2.4.
 
 Este contrato descreve a fronteira entre os serviços. O gateway não deve conhecer Celery, Redis ou a estrutura interna do Supabase. Ele envia a mídia e os identificadores da mensagem de origem; o backend Python valida, armazena e enfileira o processamento.
@@ -19,7 +19,7 @@ Este contrato descreve a fronteira entre os serviços. O gateway não deve conhe
 
 O prefixo `/internal` deixa explícito que esta rota é destinada à comunicação entre serviços, não ao uso direto por participantes do WhatsApp.
 
-> **Estado:** caminho proposto para a implementação da seção 2.7. Não existe ainda uma rota de produção com esse contrato.
+> **Estado:** implementado em `app/api/internal.py` e validado pelo Postman com imagem, áudio e vídeo. O gateway que consome este contrato está em `gateway/`; a chamada real originada pelo Baileys ainda precisa ser validada.
 
 ## 2. Requisição
 
@@ -143,8 +143,8 @@ Os textos definitivos das respostas poderão acompanhar as mensagens já utiliza
 ## 7. Fora do escopo deste contrato
 
 - Persistência e TTL do contexto no Redis: seção 2.5.
-- Implementação do serviço Node.js e da sessão Baileys: seção 2.6.
-- Implementação da rota de produção e integração real com `media_intake.py`: seção 2.7.
+- Implementação do serviço Node.js e da sessão Baileys: estrutura inicial implementada em `gateway/`; validação local e sessão real pendentes.
+- Integração real entre Baileys e `media_intake.py`: validação ponta a ponta pendente.
 - Callback de conclusão e envio dos resultados ao WhatsApp: seção 2.8.
 - Idempotência, retries e recuperação de solicitações duplicadas: Etapa 3.
 
@@ -152,13 +152,14 @@ O callback de conclusão será um contrato separado entre Python e Node.js. A re
 
 ## 8. Critérios de validação
 
-A seção 2.4 só deverá ser considerada concluída depois que:
+A integração só deverá ser considerada concluída depois que:
 
-- [ ] O endpoint e os campos multipart estiverem implementados conforme esta especificação.
-- [ ] A autenticação entre gateway e API estiver implementada e testada.
+- [x] O endpoint e os campos multipart estiverem implementados conforme esta especificação.
+- [x] A autenticação entre gateway e API estiver implementada no backend e no cliente Node.js.
 - [ ] Requisições válidas para imagem, áudio e vídeo retornarem HTTP 202 e um `job_id`.
 - [ ] MIME types, extensões, tamanho e comandos inválidos retornarem os erros previstos.
 - [ ] Falhas de Storage e enfileiramento retornarem erro sem deixar objetos órfãos, quando a limpeza for possível.
-- [ ] Testes de contrato automatizados cobrirem sucesso e falhas sem depender de uma sessão real do WhatsApp.
+- [x] Testes unitários do gateway cobrirem extração de mídia e metadados sem depender de uma sessão real do WhatsApp.
+- [ ] Testes de integração do gateway cobrirem chamadas reais à API com sucesso e falhas.
 
-Até esses critérios serem atendidos, este arquivo é a especificação de referência, não evidência de que a integração já esteja operacional.
+Os itens marcados representam implementação no código; não comprovam uma conexão real com o WhatsApp. A integração ponta a ponta só será considerada operacional após a validação local com uma sessão Baileys.

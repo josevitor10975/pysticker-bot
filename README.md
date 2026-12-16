@@ -2,7 +2,7 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura planejada utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-A integração com Baileys é uma decisão de arquitetura e ainda está pendente de implementação. O código atual continua utilizando a integração anterior com a WhatsApp Cloud API até que a migração seja concluída.
+A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A integração ainda precisa ser instalada, executada e validada com uma sessão real do WhatsApp; até essa validação, a integração anterior com a WhatsApp Cloud API permanece no código.
 
 ## Comandos
 
@@ -29,7 +29,7 @@ O pipeline Python já possui processamento de imagem, vídeo e áudio. O formato
 
 ### Arquitetura escolhida
 
-O projeto utilizará **Baileys** em um serviço Node.js independente para manter a conexão com o WhatsApp Web por meio de uma sessão vinculada via QR Code.
+O projeto utiliza **Baileys** em um serviço Node.js independente localizado em `gateway/`. A estrutura inicial do gateway está implementada; a conexão real com o WhatsApp e a integração ponta a ponta ainda precisam ser validadas localmente.
 
 Essa escolha evita depender da WhatsApp Cloud API para o cenário inicial de uso em grupos existentes e não exige uma conta empresarial ou mensalidade de um provedor de API. Baileys é uma biblioteca comunitária e não oficial: não é um produto da Meta e não oferece as mesmas garantias de estabilidade de uma integração oficial.
 
@@ -101,14 +101,16 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [ ] Corrigir a ordem/atomicidade da autorização no consumo de `pending-media`: garantir que somente o `sender_id` proprietário possa consumir e remover a associação, evitando que uma resposta de outro participante invalide a mídia pendente.
 - [ ] Validar `INTERNAL_API_TOKEN` e as credenciais `SUPABASE_URL` / `SUPABASE_SECRET_KEY` em todos os ambientes de execução, sem versionar valores secretos.
 
-#### Prioridade 2 — Implementar a integração WhatsApp com Baileys
+#### Prioridade 2 — Validar a integração WhatsApp com Baileys
 
-- [ ] Criar o serviço Node.js independente e integrar Baileys com autenticação por QR Code.
-- [ ] Persistir a sessão em armazenamento privado e durável, mantendo credenciais fora do Git.
-- [ ] Receber mensagens e mídias, interpretar os comandos e identificar `chat_id`, `sender_id` e `message_id`.
-- [ ] Implementar reconexão e tratamento de sessões desconectadas.
-- [ ] Conectar o gateway à API Python usando o contrato interno e validar a origem das requisições.
-- [ ] Integrar o recebimento real ao serviço compartilhado `media_intake.py` e ao fluxo Celery, preservando o feedback ao usuário.
+- [x] Criar o serviço Node.js independente com Baileys, configuração por ambiente e scripts npm.
+- [x] Implementar autenticação por QR Code, persistência local da sessão e tratamento de reconexão/desconexão.
+- [x] Implementar recepção de imagens, vídeos e áudios OGG/Opus, extração dos identificadores de origem e encaminhamento multipart autenticado para a API Python.
+- [x] Adicionar testes unitários para extração de mídia, comandos e metadados do WhatsApp.
+- [ ] Instalar as dependências do gateway (`npm install`) e executar os testes automatizados (`npm test`) no ambiente local.
+- [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
+- [ ] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma mídia até o HTTP 202 da API, com `job_id`, contexto no Redis e tarefa consumida pelo Celery.
+- [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
 
 #### Prioridade 3 — Concluir o processamento e a entrega
 
@@ -693,7 +695,7 @@ generated/
 
 **Conclusão:** a execução assíncrona da rota de desenvolvimento está validada do aceite da mídia até o armazenamento da figurinha gerada. O processamento ocorre no worker, fora do ciclo de execução da tarefa HTTP. O Redis transporta a tarefa e seus metadados; os arquivos binários permanecem no Supabase Storage.
 
-**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. A integração com Baileys também permanece pendente.
+**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
 
 ## Validação do processamento assíncrono de áudio OGG/Opus
 
@@ -729,7 +731,7 @@ generated/
 
 **Conclusão:** o fluxo assíncrono de áudio está validado do recebimento e enfileiramento até o download, processamento e armazenamento do resultado. O mesmo `job_id` identifica o objeto original e o resultado gerado. O Redis transporta a tarefa e seus metadados; os bytes permanecem no Supabase Storage.
 
-**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. A integração com Baileys também permanece pendente.
+**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
 
 
 ## Validação do processamento assíncrono de vídeo MP4
@@ -772,7 +774,7 @@ generated/
 
 **Conclusão:** o processamento assíncrono de vídeo MP4 está validado pela rota de desenvolvimento, desde o aceite e armazenamento do original até a geração e persistência da figurinha animada e do áudio extraído. Os logs comprovam download e uploads com HTTP 200 e conclusão bem-sucedida da tarefa pelo Celery.
 
-**Fora do escopo desta evidência:** o webhook ainda não publica tarefas nesse fluxo e não foi validado o envio do WebP animado ou do áudio ao WhatsApp. A integração com Baileys também permanece pendente.
+**Fora do escopo desta evidência:** o webhook ainda não publica tarefas nesse fluxo e não foi validado o envio do WebP animado ou do áudio ao WhatsApp. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
 
 ## Validação inicial do contrato interno Node.js ↔ Python
 
