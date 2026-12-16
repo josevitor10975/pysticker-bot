@@ -131,3 +131,80 @@ def test_process_video_task_without_audio(monkeypatch):
     result = media.process_video_task.apply(args=['job-123', 'incoming/job-123/source.bin']).get()
     assert result['audio_object'] is None
     assert uploads == ['sticker']
+
+
+
+@pytest.mark.parametrize("task_name", ["image", "audio", "video"])
+def test_media_tasks_update_job_context_lifecycle(monkeypatch, task_name):
+    states = []
+    monkeypatch.setattr(
+        media,
+        "_update_job_context",
+        lambda job_id, status, output_objects=None: states.append(
+            (job_id, status, output_objects)
+        ),
+    )
+    monkeypatch.setattr(
+        media,
+        "download_incoming_media",
+        lambda object_path, destination: Path(destination).write_bytes(b"media"),
+    )
+    monkeypatch.setattr(
+        media,
+        "process_media",
+        lambda *args, **kwargs: type(
+            "Result",
+            (),
+            {"sticker_path": Path("sticker.webp"), "audio_path": Path("audio.ogg")},
+        )(),
+    )
+    monkeypatch.setattr(
+        media,
+        "normalize_audio",
+        lambda source, output: Path(output).write_bytes(b"audio"),
+    )
+    monkeypatch.setattr(
+        media,
+        "upload_generated_media",
+        lambda path, job_id, kind: f"generated/{job_id}/{kind}",
+    )
+
+    task = {
+        "image": media.process_image_task,
+        "audio": media.process_audio_task,
+        "video": media.process_video_task,
+    }[task_name]
+    task.apply(args=["job-lifecycle", "incoming/job-lifecycle/source.bin"]).get()
+
+    assert states[0] == ("job-lifecycle", "processing", None)
+    assert states[1][0:2] == ("job-lifecycle", "completed")
+    assert states[1][2]
+
+
+def test_media_task_marks_context_failed_when_processing_raises(monkeypatch):
+    states = []
+    monkeypatch.setattr(
+        media,
+        "_update_job_context",
+        lambda job_id, status, output_objects=None: states.append((job_id, status)),
+    )
+    monkeypatch.setattr(
+        media,
+        "download_incoming_media",
+        lambda object_path, destination: Path(destination).write_bytes(b"media"),
+    )
+    monkeypatch.setattr(
+        media,
+        "process_media",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("processing failed")),
+    )
+
+    result = media.process_image_task.apply(
+        args=["job-failed", "incoming/job-failed/source.bin"]
+    )
+
+    assert result.failed()
+    assert states == [
+        ("job-failed", "processing"),
+        ("job-failed", "failed"),
+    ]
