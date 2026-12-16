@@ -107,7 +107,8 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [x] Implementar autenticação por QR Code, persistência local da sessão e tratamento de reconexão/desconexão.
 - [x] Implementar recepção de imagens, vídeos e áudios OGG/Opus, extração dos identificadores de origem e encaminhamento multipart autenticado para a API Python.
 - [x] Adicionar testes unitários para extração de mídia, comandos e metadados do WhatsApp.
-- [ ] Instalar as dependências do gateway (`npm install`) e executar os testes automatizados (`npm test`) no ambiente local.
+- [x] Executar `npm install` e `npm test` localmente: instalação concluída e suíte aprovada (**8 passed, 0 failed** em 16/12/2026).
+- [ ] Revisar os scripts de instalação bloqueados pelo npm (`@whiskeysockets/baileys` e `protobufjs`), aprovar somente se necessário e repetir a instalação/testes.
 - [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
 - [ ] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma mídia até o HTTP 202 da API, com `job_id`, contexto no Redis e tarefa consumida pelo Celery.
 - [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
@@ -397,7 +398,8 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Implementar reconexão e tratamento de sessão desconectada.
 - [x] Manter credenciais e arquivos de autenticação fora do Git.
 - [x] Adicionar testes unitários para extração de mídia e metadados.
-- [ ] Instalar dependências, executar os testes locais e validar a conexão por QR Code com uma sessão real.
+- [x] Instalar as dependências e executar os testes unitários locais: **8 passed, 0 failed** em 16/12/2026. O npm bloqueou os scripts de instalação de `@whiskeysockets/baileys` e `protobufjs`; a revisão/aprovação desses scripts permanece pendente.
+- [ ] Validar a conexão por QR Code com uma sessão real do WhatsApp.
 - [ ] Validar o recebimento de uma mídia real pelo gateway.
 
 **Limites da primeira versão:** o comando é lido da legenda da mídia; comandos enviados como resposta a outra mensagem e os modos `.make silent` / `.make sound` ainda não foram integrados ao gateway.
