@@ -261,7 +261,7 @@ As três requisições receberam HTTP `202 Accepted` no Postman, com `status: qu
 
 Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mensagem de arquivo vazio; esse resultado não foi contabilizado como teste de MIME. O cenário foi repetido com um arquivo `.txt` contendo texto e então retornou HTTP 415, isolando corretamente a validação de formato.
 
-**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage, enfileiramento e `INTERNAL_API_TOKEN` ausente foram validados manualmente. Entre os cenários negativos manuais, permanece pendente apenas o Teste 5 (> 15 MB). A persistência dos metadados de origem e a comunicação com um processo Node.js/Baileys também continuam pendentes. Os metadados são recebidos e validados, mas ainda não são persistidos nem associados ao job; essa persistência pertence à seção 2.5 (Redis).
+**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage, enfileiramento e `INTERNAL_API_TOKEN` ausente foram validados manualmente. Entre os cenários negativos manuais, permanece pendente apenas o Teste 5 (> 15 MB). A persistência dos metadados de origem no fluxo `POST /internal/v1/media` está implementada: `media_intake.py` grava `chat_id`, `sender_id`, `message_id`, tipo e comando no Redis, e as tarefas Celery atualizam o estado do job e registram os objetos de saída. A migração do dicionário legado `PENDING_MEDIA` do webhook WhatsApp Cloud API ainda não foi realizada. A recuperação após reinício da API com Redis real e a integração com Node.js/Baileys permanecem pendentes.
 
 - [x] Criar e aprovar a especificação do contrato.
 - [x] Implementar `POST /internal/v1/media` com multipart e metadados obrigatórios.
@@ -298,22 +298,26 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 O Redis manterá a correlação entre a solicitação recebida e a conversa que deverá receber a resposta. Os arquivos binários continuarão no Supabase Storage.
 
 - [ ] Substituir o dicionário em memória `PENDING_MEDIA` por armazenamento temporário no Redis.
-- [ ] Associar cada job ao `chat_id`, `sender_id` e `message_id) de origem.
-- [ ] Definir chaves e estrutura de dados com namespace por job.
-- [ ] Configurar TTL para associações temporárias.
+- [x] Associar cada job recebido por `POST /internal/v1/media` ao `chat_id`, `sender_id` e `message_id` de origem.
+- [x] Definir chaves e estrutura de dados versionada com namespace por job (`pysticker:job-context:v1:<job_id>`).
+- [x] Configurar TTL por `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos) para o contexto do job.
 - [ ] Garantir que reiniciar a API não apague associações ainda válidas.
-- [ ] Isolar os arquivos temporários de cada job para evitar colisões.
+- [x] Isolar os arquivos temporários de processamento por job usando `TemporaryDirectory` nas tarefas Celery.
 - [ ] Criar testes para gravação, leitura, expiração e recuperação das associações.
 
-**Validação automatizada direcionada — 15/12/2026:** após a correção do mock Redis no teste `test_get_job_context_returns_none_when_key_is_missing`, a execução dos testes relacionados ao contexto do job e ao contrato de entrada foi concluída com **39 passed, 0 failed, 2 warnings em 5,30 s**. Comando executado:
+**Implementação no fluxo de entrada e nas tarefas Celery — 15/12/2026:** `media_intake.py` persiste os metadados de origem (`chat_id`, `sender_id`, `message_id`, `media_type` e `command`) no Redis quando recebe `origin_context`. O contexto utiliza a chave versionada `pysticker:job-context:v1:<job_id>` e TTL configurável por `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos). As tarefas de imagem, áudio e vídeo agora atualizam o estado para `processing`, `completed` ou `failed`; quando concluídas, registram também os caminhos dos objetos gerados. A atualização preserva o TTL restante em vez de reiniciá-lo.
+
+**Validação automatizada local — 15/12/2026:** após essas alterações, foram executados os testes de contexto, tarefas de mídia, entrada compartilhada e endpoint interno:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_job_context_store.py tests/test_media_intake.py tests/test_internal_api.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_job_context_store.py tests/test_media_tasks.py tests/test_media_intake.py tests/test_internal_api.py
 ```
 
-A correção garante que o teste injete um cliente simulado por meio da função esperada por `job_context_store._client`. O resultado confirma a regressão dos três módulos de teste, mas não representa validação ponta a ponta com Redis real nem comprova a integração do armazenamento de contexto ao fluxo de entrada. A persistência e recuperação efetivas das associações continuam pendentes de integração e validação.
+Resultado informado: **56 passed, 0 failed, 2 warnings em 8,50 s**. Os avisos são de depreciação do módulo `opentelemetry._logs` e do uso de HTTPX com `starlette.testclient`; não causaram falhas.
 
-**Critério de conclusão:** o contexto necessário para responder ao usuário pode ser recuperado pelo `job_id`, mesmo após reiniciar a API, enquanto o TTL estiver válido.
+**Limitações ainda abertas:** o webhook legado da WhatsApp Cloud API continua usando o dicionário em memória `PENDING_MEDIA`; portanto, a migração desse caminho para Redis ainda não está concluída. Os testes automatizados usam Redis simulado e não comprovam a recuperação após reinício da API nem a expiração efetiva com Redis Cloud real. Também não existe ainda um consumidor do contexto para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
+
+**Critério de conclusão:** o contexto necessário para responder ao usuário deve ser recuperável pelo `job_id`, inclusive após reiniciar a API enquanto o TTL estiver válido. Esse critério ainda depende da migração do caminho legado e de validação com Redis real.
 
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
 
