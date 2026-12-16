@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services import media_intake
+from app.services import job_context_store, media_intake
 
 
 def _make_file(tmp_path: Path, name: str = "sample.png", content: bytes = b"media-bytes") -> Path:
@@ -207,3 +207,108 @@ def test_enqueue_media_does_not_mask_queue_error_when_cleanup_fails(tmp_path, mo
     assert exc_info.value.status_code == 503
     assert len(uploaded) == 1
     assert "Could not clean up failed media intake job" in caplog.text
+
+
+def test_enqueue_media_persists_origin_context_before_publishing_task(tmp_path, monkeypatch):
+    path = _make_file(tmp_path)
+    _patch_storage(monkeypatch)
+    events = []
+
+    monkeypatch.setattr(
+        job_context_store,
+        "save_job_context",
+        lambda job_id, context: events.append(("save", job_id, context.copy())),
+    )
+    monkeypatch.setattr(
+        media_intake.process_image_task,
+        "delay",
+        lambda job_id, input_object, **kwargs: events.append(("publish", job_id, input_object))
+        or SimpleNamespace(id="task-with-context"),
+    )
+
+    result = media_intake.enqueue_media(
+        path,
+        "sample.png",
+        "image/png",
+        origin_context={
+            "chat_id": "chat@g.us",
+            "sender_id": "sender",
+            "message_id": "message-123",
+        },
+    )
+
+    assert result["status"] == "queued"
+    assert events[0][0] == "save"
+    assert events[0][1] == result["job_id"]
+    assert events[0][2] == {
+        "chat_id": "chat@g.us",
+        "sender_id": "sender",
+        "message_id": "message-123",
+        "media_type": "image",
+        "command": ".make",
+    }
+    assert events[1][0] == "publish"
+    assert events[1][1] == result["job_id"]
+
+
+def test_enqueue_media_does_not_publish_when_context_persistence_fails(tmp_path, monkeypatch):
+    path = _make_file(tmp_path)
+    uploaded, cleaned = _patch_storage(monkeypatch)
+    task_calls = []
+    monkeypatch.setattr(
+        job_context_store,
+        "save_job_context",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("Redis unavailable")),
+    )
+    monkeypatch.setattr(
+        media_intake.process_image_task,
+        "delay",
+        lambda *args, **kwargs: task_calls.append(args),
+    )
+
+    with pytest.raises(media_intake.MediaIntakeError) as exc_info:
+        media_intake.enqueue_media(
+            path,
+            "sample.png",
+            "image/png",
+            origin_context={
+                "chat_id": "chat",
+                "sender_id": "sender",
+                "message_id": "message",
+            },
+        )
+
+    assert exc_info.value.status_code == 503
+    assert task_calls == []
+    assert len(uploaded) == 1
+    assert cleaned == [[f"incoming/{uploaded[0]['job_id']}/{uploaded[0]['media_id']}.bin"]]
+
+
+def test_enqueue_media_deletes_context_when_task_publish_fails(tmp_path, monkeypatch):
+    path = _make_file(tmp_path)
+    uploaded, cleaned = _patch_storage(monkeypatch)
+    deleted = []
+    monkeypatch.setattr(job_context_store, "save_job_context", lambda *args, **kwargs: None)
+    monkeypatch.setattr(job_context_store, "delete_job_context", deleted.append)
+    monkeypatch.setattr(
+        media_intake.process_image_task,
+        "delay",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("Celery unavailable")),
+    )
+
+    with pytest.raises(media_intake.MediaIntakeError) as exc_info:
+        media_intake.enqueue_media(
+            path,
+            "sample.png",
+            "image/png",
+            origin_context={
+                "chat_id": "chat",
+                "sender_id": "sender",
+                "message_id": "message",
+            },
+        )
+
+    assert exc_info.value.status_code == 503
+    assert len(uploaded) == 1
+    assert deleted == [uploaded[0]["job_id"]]
+    assert cleaned == [[f"incoming/{uploaded[0]['job_id']}/{uploaded[0]['media_id']}.bin"]]
