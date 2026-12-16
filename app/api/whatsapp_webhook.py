@@ -2,7 +2,6 @@ import hashlib
 import hmac
 import logging
 import tempfile
-import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,6 +13,10 @@ from app.commands.parser import CommandParseError, HELP_TEXT, MakeCommand, parse
 from app.config import settings
 from app.integrations.whatsapp import WhatsAppClient
 from app.services.media_pipeline import process_media
+from app.services.pending_media_store import (
+    consume_pending_media,
+    save_pending_media,
+)
 from app.services.storage_service import (
     cleanup_job_files, download_incoming_media,
     upload_generated_media, upload_incoming_media,
@@ -21,8 +24,6 @@ from app.services.storage_service import (
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-PENDING_MEDIA: dict[str, tuple[str, str, str, str, float]] = {}
-PENDING_TTL_SECONDS = 10 * 60
 
 FEEDBACK_MESSAGES = {
     "received": "Mídia recebida. Vou preparar sua figurinha.",
@@ -37,12 +38,6 @@ def _valid_signature(raw_body: bytes, signature: str) -> bool:
     expected = "sha256=" + hmac.new(settings.whatsapp_app_secret.encode(), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature or "")
 
-def _remember_media(message_id: str, sender: str, media_type: str, object_path: str, job_id: str) -> None:
-    now = time.monotonic()
-    for key, value in list(PENDING_MEDIA.items()):
-        if now - value[4] > PENDING_TTL_SECONDS:
-            PENDING_MEDIA.pop(key, None)
-    PENDING_MEDIA[message_id] = (sender, media_type, object_path, job_id, now)
 
 async def _notify(client: WhatsAppClient, sender: str, status: str) -> None:
     try:
@@ -122,17 +117,29 @@ async def _handle_message(message: dict):
             await client.send_text(sender, "Use .help para ver os comandos disponíveis.")
             return
         context_id = message.get("context", {}).get("id")
-        cached = PENDING_MEDIA.get(context_id) if context_id else None
+        if not context_id:
+            await client.send_text(sender, "Não encontrei a mídia respondida. Envie uma imagem ou vídeo e use o comando na legenda, ou responda à mídia em até 10 minutos.")
+            return
+        try:
+            cached = consume_pending_media(context_id)
+        except ValueError:
+            logger.exception("Invalid pending media context for message %s", context_id)
+            await client.send_text(sender, "Não foi possível recuperar essa mídia. Envie-a novamente.")
+            return
         if not cached:
             await client.send_text(sender, "Não encontrei a mídia respondida. Envie uma imagem ou vídeo e use o comando na legenda, ou responda à mídia em até 10 minutos.")
             return
-        cached_sender, media_type, object_path, job_id, created_at = cached
-        if cached_sender != sender or time.monotonic() - created_at > PENDING_TTL_SECONDS:
-            PENDING_MEDIA.pop(context_id, None)
-            await client.send_text(sender, "Essa mídia expirou. Envie-a novamente.")
+        if cached["sender_id"] != sender:
+            await client.send_text(sender, "Essa mídia pertence a outra conversa. Envie-a novamente.")
             return
-        PENDING_MEDIA.pop(context_id, None)
-        await _run_command(client, sender, media_type, object_path, job_id, command)
+        await _run_command(
+            client,
+            sender,
+            cached["media_type"],
+            cached["object_path"],
+            cached["job_id"],
+            command,
+        )
         return
     if message_type not in {"image", "video"}:
         await client.send_text(sender, "Formato não suportado. Envie uma imagem ou vídeo.")
@@ -151,7 +158,13 @@ async def _handle_message(message: dict):
         local_source = Path(temp_dir) / "source.bin"
         local_source.write_bytes(source)
         object_path = await run_in_threadpool(upload_incoming_media, local_source, job_id, media_id, content_type=media.get("mime_type"))
-    _remember_media(message_id, sender, message_type, object_path, job_id)
+    save_pending_media(
+        message_id,
+        sender_id=sender,
+        media_type=message_type,
+        object_path=object_path,
+        job_id=job_id,
+    )
     try:
         command = parse_command(media.get("caption", ""))
     except CommandParseError as exc:
@@ -160,7 +173,7 @@ async def _handle_message(message: dict):
     if command == "help":
         await client.send_text(sender, HELP_TEXT)
     elif isinstance(command, MakeCommand):
-        PENDING_MEDIA.pop(message_id, None)
+        # A mídia será consumida pelo comando associado à mensagem original.
         await _run_command(client, sender, message_type, object_path, job_id, command)
     else:
         await client.send_text(sender, "Mídia recebida. Responda a esta mensagem com .make, .make silent, .make sound ou .make clean (somente imagem).")
