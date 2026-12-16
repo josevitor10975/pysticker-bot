@@ -18,6 +18,12 @@ class FakeRedis:
 
     def delete(self, key):
         self.values.pop(key, None)
+        self.expirations.pop(key, None)
+
+    def ttl(self, key):
+        if key not in self.values:
+            return -2
+        return self.expirations.get(key, -1)
 
     def close(self):
         self.closed = True
@@ -84,3 +90,56 @@ def test_delete_job_context_removes_only_target_key(monkeypatch):
     job_context_store.delete_job_context("job-1")
     assert "pysticker:job-context:v1:job-1" not in client.values
     assert "celery-task-meta-1" in client.values
+
+
+
+def test_update_job_context_changes_status_and_preserves_remaining_ttl(monkeypatch):
+    client = FakeRedis()
+    monkeypatch.setattr(job_context_store, "_client", lambda: client)
+    job_context_store.save_job_context("job-state", {
+        "chat_id": "chat",
+        "sender_id": "sender",
+        "message_id": "message",
+        "media_type": "video",
+        "command": ".make",
+    })
+    key = "pysticker:job-context:v1:job-state"
+    client.expirations[key] = 43200
+
+    updated = job_context_store.update_job_context(
+        "job-state",
+        status="completed",
+        output_objects=["generated/job-state/sticker.webp", "generated/job-state/audio.ogg"],
+    )
+
+    payload = json.loads(client.values[key])
+    assert updated is True
+    assert payload["status"] == "completed"
+    assert payload["output_objects"] == [
+        "generated/job-state/sticker.webp",
+        "generated/job-state/audio.ogg",
+    ]
+    assert payload["updated_at"].endswith("Z")
+    assert client.expirations[key] == 43200
+    assert client.closed
+
+
+def test_update_job_context_returns_false_when_context_is_missing(monkeypatch):
+    client = FakeRedis()
+    monkeypatch.setattr(job_context_store, "_client", lambda: client)
+
+    assert job_context_store.update_job_context("missing", status="processing") is False
+    assert client.closed
+
+
+def test_update_job_context_rejects_unknown_status(monkeypatch):
+    client = FakeRedis()
+    monkeypatch.setattr(job_context_store, "_client", lambda: client)
+
+    try:
+        job_context_store.update_job_context("job-state", status="unknown")
+    except ValueError as exc:
+        assert "status" in str(exc)
+    else:
+        raise AssertionError("Expected invalid status to be rejected")
+    assert client.closed
