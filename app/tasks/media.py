@@ -23,17 +23,29 @@ def _validate_job_input(job_id: str, input_object: str) -> None:
         raise ValueError("Input object contains an invalid path.")
 
 
+def _update_job_context(job_id: str, status: str, output_objects: list[str] | None = None) -> None:
+    from app.services.job_context_store import update_job_context
+
+    update_job_context(job_id, status=status, output_objects=output_objects)
+
+
 @celery_app.task(name="app.tasks.media.process_image")
 def process_image_task(job_id: str, input_object: str, *, clean: bool = False) -> dict:
     """Process an image from Supabase Storage and persist its WebP result."""
     _validate_job_input(job_id, input_object)
+    _update_job_context(job_id, "processing")
 
-    with TemporaryDirectory(prefix=f"pysticker-worker-{job_id[:8]}-") as temp_dir:
-        source_path = Path(temp_dir) / "source.bin"
-        download_incoming_media(input_object, source_path)
-        result = process_media(source_path, "image", clean=clean)
-        output_object = upload_generated_media(result.sticker_path, job_id, "sticker")
+    try:
+        with TemporaryDirectory(prefix=f"pysticker-worker-{job_id[:8]}-") as temp_dir:
+            source_path = Path(temp_dir) / "source.bin"
+            download_incoming_media(input_object, source_path)
+            result = process_media(source_path, "image", clean=clean)
+            output_object = upload_generated_media(result.sticker_path, job_id, "sticker")
+    except Exception:
+        _update_job_context(job_id, "failed")
+        raise
 
+    _update_job_context(job_id, "completed", [output_object])
     return {
         "status": "processed",
         "job_id": job_id,
@@ -48,14 +60,20 @@ def process_image_task(job_id: str, input_object: str, *, clean: bool = False) -
 def process_audio_task(job_id: str, input_object: str) -> dict:
     """Normalize an OGG audio upload to mono Opus and persist it in Storage."""
     _validate_job_input(job_id, input_object)
+    _update_job_context(job_id, "processing")
 
-    with TemporaryDirectory(prefix=f"pysticker-audio-worker-{job_id[:8]}-") as temp_dir:
-        source_path = Path(temp_dir) / "source.ogg"
-        normalized_path = Path(temp_dir) / "audio.ogg"
-        download_incoming_media(input_object, source_path)
-        normalize_audio(source_path, normalized_path)
-        output_object = upload_generated_media(normalized_path, job_id, "audio")
+    try:
+        with TemporaryDirectory(prefix=f"pysticker-audio-worker-{job_id[:8]}-") as temp_dir:
+            source_path = Path(temp_dir) / "source.ogg"
+            normalized_path = Path(temp_dir) / "audio.ogg"
+            download_incoming_media(input_object, source_path)
+            normalize_audio(source_path, normalized_path)
+            output_object = upload_generated_media(normalized_path, job_id, "audio")
+    except Exception:
+        _update_job_context(job_id, "failed")
+        raise
 
+    _update_job_context(job_id, "completed", [output_object])
     return {
         "status": "processed",
         "job_id": job_id,
@@ -68,18 +86,27 @@ def process_audio_task(job_id: str, input_object: str) -> dict:
 def process_video_task(job_id: str, input_object: str) -> dict:
     """Create an animated WebP sticker and optionally persist extracted audio."""
     _validate_job_input(job_id, input_object)
+    _update_job_context(job_id, "processing")
 
-    with TemporaryDirectory(prefix=f"pysticker-video-worker-{job_id[:8]}-") as temp_dir:
-        source_path = Path(temp_dir) / "source.mp4"
-        download_incoming_media(input_object, source_path)
-        result = process_media(source_path, "video")
-        sticker_object = upload_generated_media(result.sticker_path, job_id, "sticker")
-        audio_object = (
-            upload_generated_media(result.audio_path, job_id, "audio")
-            if result.audio_path is not None
-            else None
-        )
+    try:
+        with TemporaryDirectory(prefix=f"pysticker-video-worker-{job_id[:8]}-") as temp_dir:
+            source_path = Path(temp_dir) / "source.mp4"
+            download_incoming_media(input_object, source_path)
+            result = process_media(source_path, "video")
+            sticker_object = upload_generated_media(result.sticker_path, job_id, "sticker")
+            audio_object = (
+                upload_generated_media(result.audio_path, job_id, "audio")
+                if result.audio_path is not None
+                else None
+            )
+    except Exception:
+        _update_job_context(job_id, "failed")
+        raise
 
+    output_objects = [sticker_object]
+    if audio_object is not None:
+        output_objects.append(audio_object)
+    _update_job_context(job_id, "completed", output_objects)
     return {
         "status": "processed",
         "job_id": job_id,
