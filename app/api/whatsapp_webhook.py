@@ -15,6 +15,7 @@ from app.integrations.whatsapp import WhatsAppClient
 from app.services.media_pipeline import process_media
 from app.services.pending_media_store import (
     consume_pending_media,
+    delete_pending_media,
     save_pending_media,
 )
 from app.services.storage_service import (
@@ -173,7 +174,7 @@ async def _handle_message(message: dict):
     if command == "help":
         await client.send_text(sender, HELP_TEXT)
     elif isinstance(command, MakeCommand):
-        # A mídia será consumida pelo comando associado à mensagem original.
+        delete_pending_media(message_id)
         await _run_command(client, sender, message_type, object_path, job_id, command)
     else:
         await client.send_text(sender, "Mídia recebida. Responda a esta mensagem com .make, .make silent, .make sound ou .make clean (somente imagem).")
