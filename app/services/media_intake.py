@@ -33,6 +33,7 @@ def enqueue_media(
     filename: str,
     content_type: str,
     command: str = ".make",
+    origin_context: dict | None = None,
 ) -> dict:
     """Validate, store and enqueue media without depending on an HTTP transport."""
     source_path = Path(local_path)
@@ -94,6 +95,20 @@ def enqueue_media(
         )
         uploaded_objects.append(incoming_object)
 
+        context_saved = False
+        if origin_context is not None:
+            from app.services.job_context_store import save_job_context
+
+            save_job_context(
+                job_id,
+                {
+                    **origin_context,
+                    "media_type": media_type,
+                    "command": normalized_command,
+                },
+            )
+            context_saved = True
+
         task_by_media = {
             "image": process_image_task,
             "audio": process_audio_task,
@@ -119,6 +134,13 @@ def enqueue_media(
             "storage_objects_preserved": True,
         }
     except Exception as exc:
+        if locals().get("context_saved", False):
+            try:
+                from app.services.job_context_store import delete_job_context
+
+                delete_job_context(job_id)
+            except Exception:
+                logger.exception("Could not remove job context for failed job %s", job_id)
         if uploaded_objects:
             try:
                 cleanup_job_files(uploaded_objects)
