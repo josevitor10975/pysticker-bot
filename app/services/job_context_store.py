@@ -58,3 +58,42 @@ def delete_job_context(job_id: str) -> None:
         client.delete(_key(job_id))
     finally:
         client.close()
+
+
+def update_job_context(
+    job_id: str,
+    *,
+    status: str,
+    output_objects: list[str] | None = None,
+) -> bool:
+    """Update a persisted job lifecycle state without extending its original TTL."""
+    allowed_statuses = {"queued", "processing", "completed", "failed"}
+    if status not in allowed_statuses:
+        raise ValueError("Invalid job context status.")
+
+    client = _client()
+    try:
+        key = _key(job_id)
+        raw = client.get(key)
+        if raw is None:
+            return False
+
+        payload = json.loads(raw)
+        if payload.get("schema_version") != 1 or payload.get("job_id") != job_id:
+            raise ValueError("Invalid or unsupported job context.")
+
+        required = ("chat_id", "sender_id", "message_id", "media_type", "command")
+        if any(not payload.get(field) for field in required):
+            raise ValueError("Job context is missing required fields.")
+
+        payload["status"] = status
+        payload["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        if output_objects is not None:
+            payload["output_objects"] = output_objects
+
+        remaining_ttl = client.ttl(key)
+        ttl = remaining_ttl if remaining_ttl > 0 else settings.job_context_ttl_seconds
+        client.set(key, json.dumps(payload, separators=(",", ":")), ex=ttl)
+        return True
+    finally:
+        client.close()
