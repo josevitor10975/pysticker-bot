@@ -133,8 +133,14 @@ def test_update_job_context_returns_false_when_context_is_missing(monkeypatch):
 
 
 def test_update_job_context_rejects_unknown_status(monkeypatch):
-    client = FakeRedis()
-    monkeypatch.setattr(job_context_store, "_client", lambda: client)
+    client_called = False
+
+    def track_client():
+        nonlocal client_called
+        client_called = True
+        return FakeRedis()
+
+    monkeypatch.setattr(job_context_store, "_client", track_client)
 
     try:
         job_context_store.update_job_context("job-state", status="unknown")
@@ -142,4 +148,4 @@ def test_update_job_context_rejects_unknown_status(monkeypatch):
         assert "status" in str(exc)
     else:
         raise AssertionError("Expected invalid status to be rejected")
-    assert client.closed
+    assert not client_called
