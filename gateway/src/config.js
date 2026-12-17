@@ -27,6 +27,8 @@ export function loadConfig(env = process.env) {
     maxUploadBytes:
       positiveInteger(env.MAX_UPLOAD_MB, 15, 'MAX_UPLOAD_MB') * 1024 * 1024,
     apiTimeoutMs: positiveInteger(env.API_TIMEOUT_MS, 60000, 'API_TIMEOUT_MS'),
+    jobPollIntervalMs: positiveInteger(env.JOB_POLL_INTERVAL_MS, 2000, 'JOB_POLL_INTERVAL_MS'),
+    jobPollTimeoutMs: positiveInteger(env.JOB_POLL_TIMEOUT_MS, 300000, 'JOB_POLL_TIMEOUT_MS'),
     authDirectory: resolve(env.BAILEYS_AUTH_DIR || '.auth'),
     logLevel: env.LOG_LEVEL || 'info',
   };
