@@ -1,12 +1,17 @@
 import hmac
+import logging
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from redis.exceptions import RedisError
 
 from app.config import settings
 from app.services.media_intake import MediaIntakeError, enqueue_media
+from app.services.job_context_store import get_job_context
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/internal/v1", tags=["internal"])
 
@@ -27,6 +32,91 @@ def _authorize(authorization: str | None) -> None:
         or not hmac.compare_digest(supplied_token, configured_token)
     ):
         raise HTTPException(status_code=401, detail="Credencial inválida.")
+
+
+def _public_outputs(job_id: str, output_objects: list[str] | None) -> list[dict]:
+    """Expose output metadata without leaking private Storage object keys."""
+    outputs = []
+    mime_by_suffix = {
+        ".webp": ("sticker", "image/webp"),
+        ".ogg": ("audio", "audio/ogg"),
+    }
+
+    for object_key in output_objects or []:
+        if not isinstance(object_key, str):
+            raise ValueError("Invalid job output metadata.")
+
+        parts = PurePosixPath(object_key).parts
+        if (
+            len(parts) != 3
+            or parts[0] != "generated"
+            or parts[1] != job_id
+            or any(part in {"", ".", ".."} for part in parts)
+            or "\\" in object_key
+        ):
+            raise ValueError("Invalid job output metadata.")
+
+        filename = parts[2]
+        suffix = PurePosixPath(filename).suffix.lower()
+        kind, mime_type = mime_by_suffix.get(suffix, ("file", "application/octet-stream"))
+        output_id = PurePosixPath(filename).stem
+        outputs.append({
+            "id": output_id,
+            "kind": kind,
+            "mime_type": mime_type,
+            "filename": filename,
+        })
+
+    return outputs
+
+
+@router.get("/jobs/{job_id}")
+def get_internal_job(
+    job_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Return a sanitized snapshot of a job persisted by the Python backend."""
+    _authorize(authorization)
+
+    try:
+        context = get_job_context(job_id)
+    except (RedisError, ValueError):
+        logger.exception("Could not read job context for %s", job_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o estado do processamento.",
+        ) from None
+    except Exception:
+        logger.exception("Unexpected error while reading job context for %s", job_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o estado do processamento.",
+        ) from None
+
+    if context is None:
+        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+
+    try:
+        outputs = _public_outputs(job_id, context.get("output_objects", []))
+    except (TypeError, ValueError):
+        logger.exception("Invalid output metadata for job %s", job_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Os metadados do processamento estão indisponíveis.",
+        ) from None
+
+    return {
+        "job_id": context["job_id"],
+        "status": context["status"],
+        "media_type": context["media_type"],
+        "command": context["command"],
+        "origin": {
+            "chat_id": context["chat_id"],
+            "sender_id": context["sender_id"],
+            "message_id": context["message_id"],
+        },
+        "outputs": outputs,
+    }
 
 
 @router.post("/media", status_code=202)
