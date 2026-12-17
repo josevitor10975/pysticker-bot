@@ -2,7 +2,7 @@ from pathlib import Path
 from app.utils.storage import delete_file, download_file, upload_file
 
 def _safe_job_id(job_id: str) -> str:
-    if not job_id or "/" in job_id or "\\" in job_id:
+    if not job_id or job_id in {".", ".."} or "/" in job_id or "\\" in job_id:
         raise ValueError("Invalid job identifier.")
     return job_id
 
