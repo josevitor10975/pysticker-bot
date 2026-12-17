@@ -44,12 +44,12 @@ O gateway ignora mensagens enviadas pela própria conta, mensagens sem mídia su
 
 - **Imagem → sticker WebP:** recebimento, processamento, download autenticado e envio validados em sessão real do WhatsApp em 16/12/2026.
 - **Vídeo → WebP animado + OGG/Opus:** geração e armazenamento dos dois artefatos validados no backend em 17/12/2026. O Gateway ainda baixa e envia somente o WebP.
-- **Figurinha sonora como uma única mensagem:** pendente de prova de conceito e integração. Não confundir com enviar o sticker e o áudio como duas mensagens separadas.
+- **Figurinha sonora como uma única mensagem:** adaptador e runner de POC implementados isoladamente; execução com arquivos reais e confirmação em cliente WhatsApp ainda pendentes. Não confundir com enviar o sticker e o áudio como duas mensagens separadas.
 - **Comandos `.make silent` e `.make sound`:** ainda não são interpretados como opções de comportamento.
 - **Comando `.help`:** mensagens textuais sem mídia são ignoradas.
 - **Comandos por resposta/citação:** ainda não implementados.
 
-A versão instalada é `@whiskeysockets/baileys@7.2.3`. O protocolo dessa versão inclui `Message.audioStickerMessage` e `StickerMessage.audioMessage`; a montagem, o upload associado e o envio real pelo Gateway ainda precisam de uma prova de conceito específica no projeto.
+A versão instalada é `@whiskeysockets/baileys@7.2.3`. O código dessa versão oferece o envio composto por `socket.sendMessage(jid, { sticker, sound })`, que associa `StickerMessage.audioMessage` e aplica o envelope `Message.audioStickerMessage`. O experimento está implementado em `src/experiments/audio-sticker/`; o envio real ainda precisa ser executado e verificado no WhatsApp.
 
 ## Testes locais
 
@@ -57,7 +57,7 @@ A versão instalada é `@whiskeysockets/baileys@7.2.3`. O protocolo dessa versã
 npm test
 ```
 
-Os testes atuais cobrem a extração de mídias e metadados sem exigir uma sessão real do WhatsApp. Os testes de envio da figurinha sonora deverão incluir uma validação de integração com sessão real.
+Os testes atuais cobrem a extração de mídias, metadados e o contrato do adaptador de figurinha sonora sem exigir uma sessão real do WhatsApp. A aceitação e reprodução do sticker sonoro ainda exigem validação de integração em sessão real.
 
 
 ## Prova de conceito — figurinha sonora
