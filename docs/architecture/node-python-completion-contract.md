@@ -1,6 +1,6 @@
 # Contrato de conclusão Python ↔ Node.js — PySticker Bot
 
-**Status:** proposta v2 — Polling HTTP definido; endpoint de consulta e acompanhamento pelo gateway em implementação.  
+**Status:** implementação inicial de Polling HTTP e entrega de sticker WebP concluída no código; validação automatizada local e envio real ainda pendentes.  
 **Escopo:** definir como o gateway Node.js + Baileys acompanha o processamento assíncrono e consulta o resultado de um job criado pelo backend Python.  
 **Dependências:** contrato de entrada em [node-python-contract.md](./node-python-contract.md), contexto de jobs no Redis, Celery e Supabase Storage.
 
@@ -25,9 +25,10 @@ O fluxo de conclusão deve:
 3. Python retorna `202 Accepted` com o `job_id`.
 4. O gateway inicia o Polling HTTP para `GET /internal/v1/jobs/{job_id}`.
 5. Enquanto o estado for `queued` ou `processing`, o gateway aguarda o intervalo configurado e consulta novamente.
-6. Quando o estado for `completed`, o gateway registra a conclusão e os metadados das saídas retornadas pela API.
-7. Quando o estado for `failed`, o gateway registra a falha e encerra o acompanhamento.
-8. A entrega dos arquivos ao WhatsApp será uma etapa posterior, usando uma API autenticada de download. O gateway não deve construir caminhos de Storage nem acessar diretamente o Supabase.
+6. Quando o estado for `completed`, o gateway seleciona a saída `sticker` (`image/webp`) e solicita seu download autenticado ao backend Python.
+7. Python valida que a saída pertence ao job concluído, recupera o objeto privado no Supabase Storage e transmite os bytes ao gateway.
+8. O gateway envia o buffer como sticker ao `chat_id` original usando `socket.sendMessage`.
+9. Quando o estado for `failed`, o gateway registra a falha e encerra o acompanhamento.
 
 O Polling HTTP não exige Consumer Groups, streams, confirmação de eventos ou conexão Redis no gateway. A implementação inicial acompanha jobs aceitos durante a execução atual do gateway; recuperação de jobs após reinicialização do gateway depende de persistência/recuperação de acompanhamentos e permanece fora deste escopo.
 
@@ -106,6 +107,30 @@ Exemplo de resposta para job concluído:
 
 A lista `outputs` é derivada pelo backend a partir dos objetos gerados. Ela contém somente identificadores e metadados públicos necessários à integração; nunca deve incluir bucket, chave ou caminho privado do Storage. A lista pode estar vazia enquanto o job está em andamento ou quando falha. Os arquivos binários ainda não são baixados por esta rota.
 
+### Baixar saída gerada
+
+| Propriedade | Definição |
+| --- | --- |
+| Método | `GET` |
+| Caminho | `/internal/v1/jobs/{job_id}/outputs/{output_id}` |
+| Consumidor | Gateway Node.js |
+| Autenticação | Bearer interno |
+| Resposta de sucesso | `200 OK` com bytes e MIME da saída |
+
+O backend só permite baixar uma saída registrada no contexto de um job com estado `completed`. O identificador público é resolvido para um nome de arquivo conhecido pelo backend; o cliente não fornece caminho de Storage. O arquivo é recuperado do bucket privado e transmitido em uma resposta HTTP, sem URL assinada nem exposição das credenciais do Supabase.
+
+Saídas suportadas nesta etapa:
+- `sticker` → `sticker.webp`, `image/webp`.
+- `audio` → `audio.ogg`, `audio/ogg` (endpoint permite recuperação; envio de áudio como figurinha sonora ainda não implementado).
+
+Erros adicionais:
+| HTTP | Situação |
+| --- | --- |
+| `409 Conflict` | Job ainda não está concluído. |
+| `404 Not Found` | Saída não pertence ao job ou não existe. |
+| `503 Service Unavailable` | Contexto inválido ou falha ao recuperar o arquivo do Storage. |
+
+
 ### Erros esperados
 
 | HTTP | Situação |
@@ -139,7 +164,7 @@ O estado de processamento e o estado de entrega são conceitos distintos.
 
 Um job pode estar `completed` mesmo que o gateway esteja desconectado ou o envio ao WhatsApp falhe. Não alterar o status de processamento para representar falha de entrega.
 
-A entrega de arquivos, o download autenticado das saídas e a idempotência do envio ainda não fazem parte desta implementação.
+O download autenticado da saída WebP e o envio inicial do sticker pelo Baileys estão implementados no código. A entrega ainda não foi validada em uma sessão real; idempotência, confirmação de entrega e envio do áudio como figurinha sonora permanecem pendentes.
 
 ## 7. Segurança e limites de responsabilidade
 
@@ -148,8 +173,9 @@ A entrega de arquivos, o download autenticado das saídas e a idempotência do e
 - Enviar a mídia e os metadados de origem para a API interna.
 - Consultar o job usando o `job_id` retornado pelo POST.
 - Continuar consultando até um estado terminal ou até o limite de acompanhamento.
-- Registrar o resultado sem acessar Redis, Celery ou Supabase.
-- Não inferir caminhos de Storage a partir dos nomes das saídas.
+- Baixar saídas por `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` usando o token interno.
+- Enviar a saída WebP como sticker ao `chat_id` retornado pelo backend.
+- Não acessar Redis, Celery ou Supabase diretamente e não inferir caminhos de Storage.
 
 ### Backend Python
 
@@ -157,7 +183,8 @@ A entrega de arquivos, o download autenticado das saídas e a idempotência do e
 - Atualizar os estados do job durante o processamento.
 - Autenticar consultas.
 - Retornar somente metadados públicos das saídas, sem caminhos privados.
-- Responder com erro sanitizado quando Redis estiver indisponível ou o contexto estiver inválido.
+- Autorizar o download somente de saídas registradas em jobs concluídos e transmitir os bytes do Storage privado.
+- Responder com erro sanitizado quando Redis, contexto ou Storage estiverem indisponíveis.
 
 ### Infraestrutura
 
@@ -195,13 +222,15 @@ Os nomes acima indicam os pontos de alteração; a implementação deve respeita
 - [ ] Gateway consulta periodicamente até um estado terminal.
 - [ ] Gateway encerra o Polling em `completed`, `failed`, timeout ou desligamento.
 - [ ] Testes automatizados cobrem a rota e o cliente HTTP de Polling.
+- [x] Download autenticado de saída registrada, com validação de job concluído e sem expor caminho privado.
+- [x] Gateway baixa WebP e chama Baileys para enviar sticker ao chat original.
+- [ ] Testes automatizados e validação real do envio no WhatsApp.
 - [ ] A limitação de recuperação após reinicialização do gateway está documentada.
 
 ## 10. Fora do escopo imediato
 
 - Implementar o contrato de entrada `POST /internal/v1/media`, já implementado.
-- Implementar endpoint de download binário das saídas.
-- Enviar automaticamente stickers/áudios pelo Baileys.
+- Enviar o áudio OGG/Opus junto da animação como uma única figurinha sonora pelo Baileys.
 - Persistir acompanhamentos ativos e recuperar jobs após reinicialização do gateway.
 - Garantir que o WhatsApp aceite sticker e áudio como uma única figurinha sonora sincronizada.
 - Implementar entrega exatamente-uma-vez sem suporte explícito do destino.
