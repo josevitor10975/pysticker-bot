@@ -30,3 +30,28 @@ def test_cleanup_job_files_deletes_known_prefixes(monkeypatch):
 def test_cleanup_rejects_unknown_prefix():
     with pytest.raises(ValueError,match="prefixes"):
         storage_service.cleanup_job_files(["other/file.bin"])
+
+
+def test_download_generated_media_uses_job_scoped_known_output(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        storage_service,
+        "download_file",
+        lambda object_path, destination: calls.append((object_path, destination)) or Path(destination),
+    )
+
+    destination = tmp_path / "sticker.webp"
+    result = storage_service.download_generated_media("job-123", "sticker", destination)
+
+    assert result == destination
+    assert calls == [("generated/job-123/sticker.webp", destination)]
+
+
+@pytest.mark.parametrize("job_id,output_id", [
+    ("../other", "sticker"),
+    ("job-123", "../secret"),
+    ("job-123", "unknown"),
+])
+def test_download_generated_media_rejects_invalid_identifiers(job_id, output_id, tmp_path):
+    with pytest.raises(ValueError):
+        storage_service.download_generated_media(job_id, output_id, tmp_path / "output")
