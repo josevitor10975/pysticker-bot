@@ -9,7 +9,7 @@ import {
   getOriginMetadata,
   resolveCommand,
 } from './media.js';
-import { enqueueMedia, waitForJob } from './python-api.js';
+import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
 
 function statusCodeFromDisconnect(error) {
   return error?.output?.statusCode ?? error?.statusCode;
@@ -98,13 +98,37 @@ export async function startWhatsAppGateway(config, logger) {
     });
 
     if (completed.status === 'completed') {
+      const sticker = completed.outputs?.find(
+        (output) => output.kind === 'sticker' && output.mime_type === 'image/webp',
+      );
+
+      if (!sticker) {
+        logger.warn(
+          { messageId: origin.messageId, jobId: completed.job_id, outputs: completed.outputs },
+          'Processamento concluído, mas não há figurinha WebP para entregar.',
+        );
+        return;
+      }
+
+      const stickerBuffer = await downloadJobOutput({
+        config,
+        jobId: completed.job_id,
+        outputId: sticker.id,
+      });
+
+      await socket.sendMessage(completed.origin.chat_id, {
+        sticker: stickerBuffer,
+        mimetype: 'image/webp',
+      });
+
       logger.info(
         {
           messageId: origin.messageId,
           jobId: completed.job_id,
-          outputs: completed.outputs,
+          outputId: sticker.id,
+          chatId: completed.origin.chat_id,
         },
-        'Processamento da mídia concluído; saídas disponíveis para a próxima etapa de entrega.',
+        'Figurinha enviada ao chat de origem.',
       );
       return;
     }
