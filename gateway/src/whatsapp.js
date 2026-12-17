@@ -9,7 +9,7 @@ import {
   getOriginMetadata,
   resolveCommand,
 } from './media.js';
-import { enqueueMedia } from './python-api.js';
+import { enqueueMedia, waitForJob } from './python-api.js';
 
 function statusCodeFromDisconnect(error) {
   return error?.output?.statusCode ?? error?.statusCode;
@@ -70,7 +70,7 @@ export async function startWhatsAppGateway(config, logger) {
     }
 
     const command = resolveCommand(media.caption);
-    const result = await enqueueMedia({
+    const accepted = await enqueueMedia({
       config,
       buffer,
       fileName: media.fileName,
@@ -84,11 +84,37 @@ export async function startWhatsAppGateway(config, logger) {
     logger.info(
       {
         messageId: origin.messageId,
-        jobId: result.job_id,
-        mediaType: result.media_type,
-        status: result.status,
+        jobId: accepted.job_id,
+        mediaType: accepted.media_type,
+        status: accepted.status,
       },
       'API Python aceitou a mídia.',
+    );
+
+    const completed = await waitForJob({
+      config,
+      jobId: accepted.job_id,
+      logger,
+    });
+
+    if (completed.status === 'completed') {
+      logger.info(
+        {
+          messageId: origin.messageId,
+          jobId: completed.job_id,
+          outputs: completed.outputs,
+        },
+        'Processamento da mídia concluído; saídas disponíveis para a próxima etapa de entrega.',
+      );
+      return;
+    }
+
+    logger.warn(
+      {
+        messageId: origin.messageId,
+        jobId: completed.job_id,
+      },
+      'O processamento da mídia falhou.',
     );
   }
 
@@ -142,7 +168,7 @@ export async function startWhatsAppGateway(config, logger) {
         handleIncomingMessage(message).catch((error) => {
           logger.error(
             { err: error, messageId: message?.key?.id },
-            'Falha ao encaminhar mídia para a API Python.',
+            'Falha ao encaminhar ou acompanhar mídia pela API Python.',
           );
         });
       }
