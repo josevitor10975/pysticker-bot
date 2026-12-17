@@ -306,7 +306,7 @@ As três requisições receberam HTTP `202 Accepted` no Postman, com `status: qu
 
 Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mensagem de arquivo vazio; esse resultado não foi contabilizado como teste de MIME. O cenário foi repetido com um arquivo `.txt` contendo texto e então retornou HTTP 415, isolando corretamente a validação de formato.
 
-**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage, enfileiramento e `INTERNAL_API_TOKEN` ausente foram validados manualmente. Entre os cenários negativos manuais, permanece pendente apenas o Teste 5 (> 15 MB). A persistência dos metadados de origem no fluxo `POST /internal/v1/media` está implementada: `media_intake.py` grava `chat_id`, `sender_id`, `message_id`, tipo e comando no Redis, e as tarefas Celery atualizam o estado do job e registram os objetos de saída. A migração do dicionário legado `PENDING_MEDIA` do webhook WhatsApp Cloud API ainda não foi realizada. A recuperação após reinício da API com Redis real e a integração com Node.js/Baileys permanecem pendentes.
+**Limite desta validação:** a ausência de tarefas no Celery e de objetos em `incoming/` foi confirmada com o worker ativo durante as rejeições de 14/12/2026, e os retornos `503` para falhas de Storage, enfileiramento e `INTERNAL_API_TOKEN` ausente foram validados manualmente. Entre os cenários negativos manuais, permanece pendente apenas o Teste 5 (> 15 MB). A persistência dos metadados de origem no fluxo `POST /internal/v1/media` está implementada: `media_intake.py` grava `chat_id`, `sender_id`, `message_id`, tipo e comando no Redis, e as tarefas Celery atualizam o estado do job e registram os objetos de saída. A migração do dicionário legado `PENDING_MEDIA` do webhook WhatsApp Cloud API ainda não foi realizada. A recuperação do `job-context` após reinício da API permanece pendente. A integração Node.js/Baileys foi validada para entrega de imagem estática; os demais cenários permanecem no backlog.
 
 - [x] Criar e aprovar a especificação do contrato.
 - [x] Implementar `POST /internal/v1/media` com multipart e metadados obrigatórios.
@@ -332,9 +332,9 @@ Um primeiro envio do arquivo `.txt` sem conteúdo retornou HTTP `400` com a mens
 - [x] Confirmar que requisições rejeitadas não criam objetos em `incoming/` nem publicam tarefas no Celery (validado em 14/12/2026 com worker ativo desde `22:25:20` e sem novos objetos no Supabase Storage).
 - [x] Exercitar falha de Storage e falha de enfileiramento, confirmando HTTP 503 e limpeza do objeto quando aplicável (falha de Storage e falha de enfileiramento com `REDIS_URL` indisponível validadas em 14/12/2026 com HTTP 503).
 - [x] Validar comportamento com `INTERNAL_API_TOKEN` não configurado — HTTP 503 (`{"detail": "Autenticação interna não está configurada."}`).
-- [ ] Validar a configuração do token em todos os ambientes de execução e documentar a chamada real pelo gateway.
+- [ ] Validar a configuração de `INTERNAL_API_TOKEN` em todos os ambientes de execução. A chamada real pelo gateway foi validada em 16/12/2026.
 
-**Critério de conclusão:** atendido no escopo local. A suíte automatizada foi executada localmente (**88 passed, 0 failed, 2 warnings em 13,00 s** em 15/12/2026), a regressão Postman positiva foi aprovada para imagem, áudio e vídeo, e onze cenários negativos mais a ausência de efeitos colaterais foram validados. Permanecem em backlog apenas o Teste 5 (> 15 MB) e a validação do token em produção/chamada real por um processo Node.js/Baileys (seções 2.6 e 2.7).
+**Critério de conclusão:** atendido no escopo local. A suíte automatizada foi executada localmente (**88 passed, 0 failed, 2 warnings em 13,00 s** em 15/12/2026), a regressão Postman positiva foi aprovada para imagem, áudio e vídeo, e onze cenários negativos mais a ausência de efeitos colaterais foram validados. Permanecem em backlog o Teste 5 (> 15 MB) e a validação de `INTERNAL_API_TOKEN` em todos os ambientes de execução (seções 2.6 e 2.7).
 
 #### 2.5 — Persistir associações temporárias no Redis
 
@@ -392,9 +392,9 @@ O script exibiu apenas a presença dos identificadores de origem, sem imprimir s
 - [x] Consultar o TTL da chave e confirmar a configuração de **600 segundos (10 minutos)**.
 - [ ] **Backlog:** aguardar os 600 segundos completos e confirmar que o Redis remove automaticamente a associação expirada.
 
-**Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook continua síncrono e ainda não publica tarefas nesse fluxo. Também não existe ainda um consumidor do contexto do job para o callback de conclusão e entrega ao gateway, que pertence à seção 2.8.
+**Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação desse contexto após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook da WhatsApp Cloud API continua síncrono e separado do fluxo Baileys. O gateway Baileys já acompanha jobs por Polling HTTP e entrega WebP estático; a recuperação após reinício e a entrega de figurinha sonora permanecem pendentes.
 
-**Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. Ainda é necessário comprovar a recuperação após reinício da API e integrar o consumo desse contexto ao callback de conclusão e à entrega pelo gateway.
+**Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. Ainda é necessário comprovar a recuperação após reinício da API. A entrega de WebP estático pelo gateway já foi validada; a recuperação do acompanhamento após reinício e a figurinha sonora permanecem pendentes.
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
 
 **Passo 4 de 7 — Criar a camada de comunicação**
@@ -726,7 +726,7 @@ generated/
 
 **Conclusão:** a execução assíncrona da rota de desenvolvimento está validada do aceite da mídia até o armazenamento da figurinha gerada. O processamento ocorre no worker, fora do ciclo de execução da tarefa HTTP. O Redis transporta a tarefa e seus metadados; os arquivos binários permanecem no Supabase Storage.
 
-**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e o envio automático da figurinha de volta ao WhatsApp não foi validado. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
+**Limite deste registro histórico:** este teste da rota de desenvolvimento não utilizou WhatsApp nem Baileys. A entrega real de uma figurinha WebP estática pelo gateway foi validada posteriormente em 16/12/2026; essa evidência está documentada na seção `Entrega real de sticker WebP pelo Gateway`.
 
 ## Validação do processamento assíncrono de áudio OGG/Opus
 
@@ -762,7 +762,7 @@ generated/
 
 **Conclusão:** o fluxo assíncrono de áudio está validado do recebimento e enfileiramento até o download, processamento e armazenamento do resultado. O mesmo `job_id` identifica o objeto original e o resultado gerado. O Redis transporta a tarefa e seus metadados; os bytes permanecem no Supabase Storage.
 
-**Fora do escopo desta evidência:** o webhook do WhatsApp ainda não publica tarefas nesse fluxo e a entrega do áudio como figurinha pelo WhatsApp não foi validada. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
+**Limite deste registro histórico:** este teste valida apenas o processamento de áudio OGG/Opus e o armazenamento do resultado. Não valida o envio de áudio pelo WhatsApp nem a montagem de uma figurinha sonora. A entrega de WebP estático a partir de imagem foi validada separadamente em 16/12/2026.
 
 
 ## Validação do processamento assíncrono de vídeo MP4
@@ -804,7 +804,7 @@ generated/
 
 **Conclusão:** o processamento assíncrono de vídeo MP4 está validado pela rota de desenvolvimento, desde o aceite e armazenamento do original até a geração e persistência da figurinha animada e do áudio extraído. Os logs comprovam download e uploads com HTTP 200 e conclusão bem-sucedida da tarefa pelo Celery.
 
-**Fora do escopo desta evidência:** o webhook ainda não publica tarefas nesse fluxo e não foi validado o envio do WebP animado ou do áudio ao WhatsApp. O gateway Baileys foi implementado no repositório, mas a execução com sessão real ainda está pendente.
+**Limite deste registro histórico:** este teste valida o processamento do vídeo e o armazenamento dos artefatos pela rota de desenvolvimento, não a entrega de WebP animado ou áudio pelo WhatsApp. A sessão real Baileys e a entrega de WebP estático a partir de imagem foram validadas separadamente em 16/12/2026.
 
 ## Validação inicial do contrato interno Node.js ↔ Python
 
@@ -851,7 +851,7 @@ O arquivo `audio.ogg` foi visualizado no painel do Supabase Storage, com tamanho
 
 **Conclusão:** o endpoint interno aceitou as três solicitações e publicou as tarefas para processamento assíncrono. Áudio, imagem e vídeo tiveram processamento concluído e seus resultados persistidos no Storage, confirmados pelos logs do Celery e pelos objetos gerados. O vídeo gerou `sticker.webp` animado em aproximadamente 30,63 segundos; o retorno da tarefa registrou `audio_object: None`.
 
-**Fora do escopo desta evidência:** as chamadas foram feitas pelo Postman, não por um cliente Node.js. Portanto, ainda não comprovam a integração entre processos Node.js e Python, o recebimento real de mensagens pelo Baileys, a persistência de `chat_id`/`sender_id`/`message_id` no Redis, nem a entrega do resultado ao WhatsApp. Os cenários negativos de autenticação e validação também permanecem pendentes.
+**Limite deste registro histórico:** as chamadas desta execução foram feitas pelo Postman, não por um cliente Node.js. Portanto, este teste isolado não comprova a integração entre processos Node.js e Python nem o recebimento pelo Baileys. A integração real de imagem e a entrega de WebP estático foram validadas posteriormente em 16/12/2026; a persistência do contexto no Redis também possui validação independente registrada na seção 2.5. Os cenários negativos de autenticação e validação estão documentados acima.
 
 ---
 
