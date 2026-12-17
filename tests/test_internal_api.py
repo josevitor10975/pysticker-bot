@@ -34,7 +34,6 @@ def test_internal_media_requires_bearer_token(monkeypatch):
     assert response.json()["detail"] == "Credencial inválida."
 
 
-
 def test_internal_media_rejects_invalid_bearer_token(monkeypatch):
     client = _client(monkeypatch)
     response = client.post(
@@ -188,6 +187,157 @@ def test_internal_media_maps_queue_failure_to_503(monkeypatch):
         headers={"Authorization": "Bearer test-internal-token"},
         files={"file": _payload()["file"]},
         data={key: value for key, value in _payload().items() if key != "file"},
+    )
+
+    assert response.status_code == 503
+
+
+def _job_context(status="queued", output_objects=None):
+    return {
+        "schema_version": 1,
+        "job_id": "job-123",
+        "chat_id": "group@g.us",
+        "sender_id": "user@s.whatsapp.net",
+        "message_id": "message-123",
+        "media_type": "video",
+        "command": ".make",
+        "status": status,
+        "output_objects": output_objects or [],
+    }
+
+
+def test_internal_job_requires_bearer_token(monkeypatch):
+    client = _client(monkeypatch)
+    response = client.get("/internal/v1/jobs/job-123")
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Credencial inválida."
+
+
+def test_internal_job_rejects_invalid_bearer_token(monkeypatch):
+    client = _client(monkeypatch)
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer invalid"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_internal_job_returns_404_when_context_is_missing(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr("app.api.internal.get_job_context", lambda job_id: None)
+
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_internal_job_returns_503_when_redis_is_unavailable(monkeypatch):
+    from redis.exceptions import RedisError
+
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: (_ for _ in ()).throw(RedisError("private redis error")),
+    )
+
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 503
+    assert "private redis error" not in response.text
+
+
+def test_internal_job_returns_queued_context_without_storage_keys(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context("queued"),
+    )
+
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "job_id": "job-123",
+        "status": "queued",
+        "media_type": "video",
+        "command": ".make",
+        "origin": {
+            "chat_id": "group@g.us",
+            "sender_id": "user@s.whatsapp.net",
+            "message_id": "message-123",
+        },
+        "outputs": [],
+    }
+
+
+def test_internal_job_returns_completed_outputs_without_private_paths(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context(
+            "completed",
+            [
+                "generated/job-123/sticker.webp",
+                "generated/job-123/audio.ogg",
+            ],
+        ),
+    )
+
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert response.json()["outputs"] == [
+        {
+            "id": "sticker",
+            "kind": "sticker",
+            "mime_type": "image/webp",
+            "filename": "sticker.webp",
+        },
+        {
+            "id": "audio",
+            "kind": "audio",
+            "mime_type": "audio/ogg",
+            "filename": "audio.ogg",
+        },
+    ]
+    assert "generated/job-123/" not in response.text
+
+
+def test_internal_job_returns_processing_and_failed_states(monkeypatch):
+    client = _client(monkeypatch)
+    contexts = iter([_job_context("processing"), _job_context("failed")])
+    monkeypatch.setattr("app.api.internal.get_job_context", lambda job_id: next(contexts))
+
+    headers = {"Authorization": "Bearer test-internal-token"}
+    assert client.get("/internal/v1/jobs/job-123", headers=headers).json()["status"] == "processing"
+    assert client.get("/internal/v1/jobs/job-123", headers=headers).json()["status"] == "failed"
+
+
+def test_internal_job_rejects_output_object_outside_job_prefix(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context("completed", ["generated/another-job/sticker.webp"]),
+    )
+
+    response = client.get(
+        "/internal/v1/jobs/job-123",
+        headers={"Authorization": "Bearer test-internal-token"},
     )
 
     assert response.status_code == 503
