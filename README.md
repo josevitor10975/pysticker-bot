@@ -901,3 +901,17 @@ Resposta de aceite (exemplo para áudio; para imagem, `media_type` será `image`
 ```
 
 A resposta HTTP é `202 Accepted`: confirma que a tarefa foi publicada na fila, não que o processamento terminou. Para imagens, o resultado é `generated/<job_id>/sticker.webp`; para áudio, `generated/<job_id>/audio.ogg`; para vídeo, `generated/<job_id>/sticker.webp` e, opcionalmente, `generated/<job_id>/audio.ogg`. Consulte os logs do worker para acompanhar a execução. A rota não substitui o webhook nem testa o envio pelo WhatsApp. Desabilite-a após concluir os testes locais.
+
+## Acompanhamento de jobs por Polling HTTP
+
+O gateway Baileys utiliza Polling HTTP para acompanhar o processamento aceito por `POST /internal/v1/media`. Após receber o `job_id`, consulta `GET /internal/v1/jobs/{job_id}` com autenticação Bearer até o backend retornar `completed` ou `failed`.
+
+Configurações opcionais no `gateway/.env`:
+
+- `JOB_POLL_INTERVAL_MS=2000` — intervalo entre consultas (2 segundos por padrão).
+- `JOB_POLL_TIMEOUT_MS=300000` — tempo máximo de acompanhamento (5 minutos por padrão).
+- `API_TIMEOUT_MS=60000` — timeout individual de cada chamada HTTP.
+
+O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas. Não expõe caminhos privados do Supabase Storage. O gateway ainda não baixa nem envia os arquivos processados ao WhatsApp; essa é uma etapa posterior.
+
+**Estado da implementação:** endpoint e Polling adicionados ao código. A execução dos testes automatizados e a validação ponta a ponta com Redis Cloud, worker Celery e sessão Baileys reais precisam ser realizadas no ambiente local antes de considerar a etapa validada. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway.
