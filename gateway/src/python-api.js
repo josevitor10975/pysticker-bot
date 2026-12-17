@@ -49,6 +49,37 @@ export async function waitForJob({ config, jobId, logger }) {
   throw new Error(`Tempo limite de acompanhamento excedido para o job ${jobId}.`);
 }
 
+export async function downloadJobOutput({ config, jobId, outputId }) {
+  const response = await fetch(
+    `${config.pythonApiUrl}/internal/v1/jobs/${encodeURIComponent(jobId)}/outputs/${encodeURIComponent(outputId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${config.internalApiToken}`,
+      },
+      signal: AbortSignal.timeout(config.apiTimeoutMs),
+    },
+  );
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    const detail = payload.detail || response.statusText || 'Falha ao baixar saída da API Python.';
+    throw new Error(`API Python respondeu HTTP ${response.status}: ${detail}`);
+  }
+
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'image/webp') {
+    throw new Error(`Tipo de saída inesperado: ${contentType || 'desconhecido'}.`);
+  }
+
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!buffer.length) {
+    throw new Error('A API Python retornou uma saída vazia.');
+  }
+
+  return buffer;
+}
+
 export async function enqueueMedia({
   config,
   buffer,
