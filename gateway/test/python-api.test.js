@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { waitForJob } from '../src/python-api.js';
+import { downloadJobOutput, waitForJob } from '../src/python-api.js';
 
 const config = {
   pythonApiUrl: 'http://127.0.0.1:8000',
@@ -98,5 +98,63 @@ test('encerra o polling quando o tempo máximo é excedido', async (t) => {
       logger: { debug() {} },
     }),
     /Tempo limite de acompanhamento excedido/,
+  );
+});
+
+
+test('baixa a figurinha WebP usando autenticação Bearer', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const requests = [];
+
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return new Response(new Uint8Array([82, 73, 70, 70]), {
+      status: 200,
+      headers: { 'content-type': 'image/webp' },
+    });
+  };
+
+  const result = await downloadJobOutput({
+    config,
+    jobId: 'job-123',
+    outputId: 'sticker',
+  });
+
+  assert.deepEqual([...result], [82, 73, 70, 70]);
+  assert.equal(
+    requests[0].url,
+    'http://127.0.0.1:8000/internal/v1/jobs/job-123/outputs/sticker',
+  );
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer test-token');
+});
+
+test('rejeita resposta que não seja image/webp', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async () => new Response('not an image', {
+    status: 200,
+    headers: { 'content-type': 'text/plain' },
+  });
+
+  await assert.rejects(
+    downloadJobOutput({ config, jobId: 'job-123', outputId: 'sticker' }),
+    /Tipo de saída inesperado/,
+  );
+});
+
+test('propaga erro HTTP ao baixar a saída', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ detail: 'Saída não encontrada para este job.' }),
+    { status: 404, headers: { 'content-type': 'application/json' } },
+  );
+
+  await assert.rejects(
+    downloadJobOutput({ config, jobId: 'job-123', outputId: 'sticker' }),
+    /HTTP 404/,
   );
 });
