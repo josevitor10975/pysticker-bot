@@ -8,9 +8,9 @@ O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do What
 
 Na versão inicial do gateway Baileys, envie o comando na legenda da própria mídia. Quando não houver comando explícito, o gateway utiliza `.make` por padrão. O suporte a comandos enviados como resposta a outra mensagem ainda está pendente. Os comandos `.make silent` e `.make sound` também ainda não são aceitos pelo endpoint interno atual.
 
-- `.make` — cria a figurinha; em vídeos, envia o áudio automaticamente quando existir.
-- `.make silent` — cria a figurinha sem enviar o áudio do vídeo.
-- `.make sound` — solicita explicitamente o envio do áudio do vídeo.
+- `.make` — comando padrão; a entrega automática de áudio em vídeos é o comportamento desejado, mas ainda não está implementada no Gateway.
+- `.make silent` — deverá entregar a animação sem áudio; interpretação do modificador ainda pendente.
+- `.make sound` — deverá solicitar explicitamente a entrega de áudio; interpretação do modificador ainda pendente.
 - `.make clean` — tenta remover o fundo antes de criar uma figurinha de imagem.
 - `.help` — mostra a ajuda.
 
@@ -120,7 +120,8 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 
 - [x] Implementar consulta autenticada de estado do job por Polling HTTP (`GET /internal/v1/jobs/{job_id}`), com metadados públicos das saídas e sem exposição de caminhos privados do Storage.
 - [x] Fazer o gateway recuperar a saída WebP registrada no job por endpoint interno autenticado e enviar a figurinha estática ao chat de origem (validado em sessão real em 16/12/2026).
-- [ ] Implementar a entrega do áudio OGG/Opus associado à figurinha animada, conforme o formato suportado pelo Baileys.
+- [ ] Criar prova de conceito com `@whiskeysockets/baileys@7.2.3` para montar e enviar `audioStickerMessage`, contendo `StickerMessage` com `audioMessage` associado; validar EXIF `sound-sha256`, limites de tamanho/duração e recebimento em clientes WhatsApp reais.
+- [ ] Implementar a entrega do áudio OGG/Opus associado à figurinha animada, conforme o formato suportado pelo Baileys, após aprovação da prova de conceito.
 - [ ] Diferenciar os estados `processed` e `delivered`, tratando falhas de entrega sem reportar sucesso prematuramente.
 - [ ] Validar o fluxo ponta a ponta com imagem, áudio e vídeo, incluindo a figurinha sonora.
 - [ ] Testar concorrência entre chats/usuários, eventos duplicados, reinicializações e falhas em cada etapa.
