@@ -1,15 +1,19 @@
 import hmac
 import logging
+import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from fastapi.background import BackgroundTask
+from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
 from redis.exceptions import RedisError
 
 from app.config import settings
 from app.services.media_intake import MediaIntakeError, enqueue_media
 from app.services.job_context_store import get_job_context
+from app.services.storage_service import download_generated_media
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +121,56 @@ def get_internal_job(
         },
         "outputs": outputs,
     }
+
+
+@router.get("/jobs/{job_id}/outputs/{output_id}")
+def download_internal_job_output(
+    job_id: str,
+    output_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Download one generated output after verifying it belongs to a completed job."""
+    _authorize(authorization)
+
+    try:
+        context = get_job_context(job_id)
+    except Exception:
+        logger.exception("Could not read job context for output download %s", job_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar os metadados do processamento.",
+        ) from None
+
+    if context is None:
+        raise HTTPException(status_code=404, detail="Job não encontrado ou expirado.")
+    if context.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="O processamento ainda não foi concluído.")
+
+    try:
+        outputs = _public_outputs(job_id, context.get("output_objects", []))
+    except (TypeError, ValueError):
+        logger.exception("Invalid output metadata for job %s", job_id)
+        raise HTTPException(status_code=503, detail="Os metadados da saída estão inválidos.") from None
+
+    output = next((item for item in outputs if item["id"] == output_id), None)
+    if output is None:
+        raise HTTPException(status_code=404, detail="Saída não encontrada para este job.")
+
+    temp_dir = tempfile.mkdtemp(prefix="pysticker-output-")
+    destination = Path(temp_dir) / output["filename"]
+    try:
+        download_generated_media(job_id, output_id, destination)
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        logger.exception("Could not download generated output %s for job %s", output_id, job_id)
+        raise HTTPException(status_code=503, detail="Não foi possível recuperar a saída gerada.") from None
+
+    return FileResponse(
+        path=destination,
+        media_type=output["mime_type"],
+        filename=output["filename"],
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
+    )
 
 
 @router.post("/media", status_code=202)
