@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app import main
@@ -341,3 +343,79 @@ def test_internal_job_rejects_output_object_outside_job_prefix(monkeypatch):
     )
 
     assert response.status_code == 503
+
+
+
+def test_internal_output_requires_bearer_token(monkeypatch):
+    client = _client(monkeypatch)
+    response = client.get("/internal/v1/jobs/job-123/outputs/sticker")
+    assert response.status_code == 401
+
+
+def test_internal_output_requires_completed_job(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr("app.api.internal.get_job_context", lambda job_id: _job_context("processing"))
+    response = client.get(
+        "/internal/v1/jobs/job-123/outputs/sticker",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+    assert response.status_code == 409
+
+
+def test_internal_output_rejects_output_not_owned_by_job(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context("completed", ["generated/job-123/audio.ogg"]),
+    )
+    response = client.get(
+        "/internal/v1/jobs/job-123/outputs/sticker",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+    assert response.status_code == 404
+
+
+def test_internal_output_streams_only_registered_generated_file(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context("completed", ["generated/job-123/sticker.webp"]),
+    )
+    downloads = []
+
+    def download(job_id, output_id, destination):
+        downloads.append((job_id, output_id, destination))
+        Path(destination).write_bytes(b"webp-content")
+        return Path(destination)
+
+    monkeypatch.setattr("app.api.internal.download_generated_media", download)
+    response = client.get(
+        "/internal/v1/jobs/job-123/outputs/sticker",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/webp"
+    assert response.content == b"webp-content"
+    assert len(downloads) == 1
+    assert downloads[0][0:2] == ("job-123", "sticker")
+    assert "generated/job-123/" not in response.headers.get("content-disposition", "")
+
+
+def test_internal_output_returns_503_when_storage_download_fails(monkeypatch):
+    client = _client(monkeypatch)
+    monkeypatch.setattr(
+        "app.api.internal.get_job_context",
+        lambda job_id: _job_context("completed", ["generated/job-123/sticker.webp"]),
+    )
+    monkeypatch.setattr(
+        "app.api.internal.download_generated_media",
+        lambda *args: (_ for _ in ()).throw(RuntimeError("private storage detail")),
+    )
+    response = client.get(
+        "/internal/v1/jobs/job-123/outputs/sticker",
+        headers={"Authorization": "Bearer test-internal-token"},
+    )
+
+    assert response.status_code == 503
+    assert "private storage detail" not in response.text
