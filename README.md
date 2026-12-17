@@ -120,8 +120,8 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 
 - [x] Implementar consulta autenticada de estado do job por Polling HTTP (`GET /internal/v1/jobs/{job_id}`), com metadados públicos das saídas e sem exposição de caminhos privados do Storage.
 - [x] Fazer o gateway recuperar a saída WebP registrada no job por endpoint interno autenticado e enviar a figurinha estática ao chat de origem (validado em sessão real em 16/12/2026).
-- [ ] Criar prova de conceito com `@whiskeysockets/baileys@7.2.3` para montar e enviar `audioStickerMessage`, contendo `StickerMessage` com `audioMessage` associado; validar EXIF `sound-sha256`, limites de tamanho/duração e recebimento em clientes WhatsApp reais.
-- [ ] Implementar a entrega do áudio OGG/Opus associado à figurinha animada, conforme o formato suportado pelo Baileys, após aprovação da prova de conceito.
+- [x] Criar POC isolada no Gateway usando a API nativa `socket.sendMessage(jid, { sticker, sound })`; testes automatizados verificam que os dois buffers são enviados juntos em uma única chamada. A POC manual ainda precisa ser executada em uma sessão real.
+- [ ] Executar a POC com WebP animado e OGG/Opus reais e confirmar no cliente WhatsApp que o áudio está associado à figurinha, sem mensagem separada. Depois, integrar o envio composto ao fluxo principal.
 - [ ] Diferenciar os estados `processed` e `delivered`, tratando falhas de entrega sem reportar sucesso prematuramente.
 - [ ] Validar o fluxo ponta a ponta com imagem, áudio e vídeo, incluindo a figurinha sonora.
 - [ ] Testar concorrência entre chats/usuários, eventos duplicados, reinicializações e falhas em cada etapa.
@@ -994,7 +994,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 **Conclusão:** o pipeline Python processou o vídeo, gerou a animação WebP e extraiu/armazenou o áudio OGG/Opus no mesmo job. O teste também confirmou que o Gateway recuperou e enviou a saída WebP. Entretanto, o Gateway ainda seleciona apenas a saída `kind: sticker` e não baixa nem envia a saída de áudio. Portanto, esta execução **não valida a entrega de uma figurinha sonora**.
 
-**Próxima etapa:** especificar e validar a montagem do formato nativo de figurinha sonora do WhatsApp com a versão instalada de Baileys (`@whiskeysockets/baileys@7.2.3`) antes de implementar o envio.
+**Próxima etapa:** executar a POC isolada documentada em `gateway/README.md`, usando um WebP animado e OGG/Opus reais, e verificar a reprodução como uma única figurinha sonora no WhatsApp.
 
 ---
 
@@ -1019,3 +1019,17 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 | Backend Python | `python -m pytest -q tests` | **135 passed, 0 failed** |
 
 **Limites da validação:** a entrega real comprovada é de uma figurinha WebP estática gerada a partir de imagem. Não comprova entrega de vídeo, áudio, figurinha sonora sincronizada, processamento concorrente, idempotência nem recuperação automática após reinicialização do gateway ou da API. Esses cenários permanecem no backlog.
+
+
+## Prova de conceito isolada — figurinha sonora Baileys
+
+Em 17/12/2026, foi adicionada uma POC isolada no Gateway, sem modificar o fluxo de produção:
+
+- Adaptador: `gateway/src/experiments/audio-sticker/send-audio-sticker.js`.
+- Testes: `gateway/test/audio-sticker.test.js`.
+- Runner manual com proteção explícita contra envio acidental: `gateway/src/experiments/audio-sticker/run-poc.js`.
+- Comando: `npm run poc:audio-sticker`, executado dentro de `gateway/`.
+
+A POC utiliza a API nativa do Baileys 7.2.3, `socket.sendMessage(chatJid, { sticker, sound })`. O helper oficial associa o áudio ao sticker e monta a mensagem composta. O caminho nativo não exige construir manualmente o protobuf nem inserir `sound-sha256` no EXIF. O Baileys valida áudio OGG/Opus ou MP4/M4A, tamanho máximo de 1.000.000 bytes e duração máxima de 30 segundos.
+
+**Estado desta entrega:** código e testes de contrato adicionados à `master`; ainda não executados localmente nem enviados a uma sessão real. Portanto, a POC não comprova ainda a reprodução da figurinha sonora no WhatsApp. Consulte as instruções e variáveis de ambiente em [gateway/README.md](gateway/README.md).
