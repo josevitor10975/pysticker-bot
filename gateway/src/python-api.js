@@ -1,3 +1,54 @@
+async function requestJob({ config, jobId }) {
+  const response = await fetch(
+    `${config.pythonApiUrl}/internal/v1/jobs/${encodeURIComponent(jobId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${config.internalApiToken}`,
+      },
+      signal: AbortSignal.timeout(config.apiTimeoutMs),
+    },
+  );
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = payload.detail || response.statusText || 'Falha na API Python.';
+    throw new Error(`API Python respondeu HTTP ${response.status}: ${detail}`);
+  }
+
+  return payload;
+}
+
+export async function waitForJob({ config, jobId, logger }) {
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < config.jobPollTimeoutMs) {
+    const job = await requestJob({ config, jobId });
+
+    if (job.status === 'completed' || job.status === 'failed') {
+      return job;
+    }
+
+    if (job.status !== 'queued' && job.status !== 'processing') {
+      throw new Error(`API Python retornou estado de job desconhecido: ${job.status}`);
+    }
+
+    logger?.debug(
+      { jobId, status: job.status },
+      'Job ainda está em processamento; aguardando próxima consulta.',
+    );
+
+    const remaining = config.jobPollTimeoutMs - (Date.now() - startedAt);
+    if (remaining <= 0) break;
+
+    await new Promise((resolvePromise) => {
+      setTimeout(resolvePromise, Math.min(config.jobPollIntervalMs, remaining));
+    });
+  }
+
+  throw new Error(`Tempo limite de acompanhamento excedido para o job ${jobId}.`);
+}
+
 export async function enqueueMedia({
   config,
   buffer,
