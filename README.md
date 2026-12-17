@@ -2,7 +2,7 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A instalação das dependências e os testes unitários locais foram concluídos; a conexão e a validação do fluxo com uma sessão real do WhatsApp ainda estão pendentes. Até essa validação, a integração anterior com a WhatsApp Cloud API permanece no código.
+A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A instalação das dependências, os testes unitários e a conexão com uma sessão real do WhatsApp foram validados. Em 16/12/2026, uma imagem recebida pelo Baileys percorreu o gateway, a API Python, o Celery e o Supabase; o gateway acompanhou o job por Polling HTTP até `completed`. A entrega do arquivo gerado de volta ao WhatsApp ainda está pendente. A integração anterior com a WhatsApp Cloud API permanece no código.
 
 ## Comandos
 
@@ -29,7 +29,7 @@ O pipeline Python já possui processamento de imagem, vídeo e áudio. O formato
 
 ### Arquitetura escolhida
 
-O projeto utiliza **Baileys** em um serviço Node.js independente localizado em `gateway/`. A estrutura inicial do gateway está implementada; a conexão real com o WhatsApp e a integração ponta a ponta ainda precisam ser validadas localmente.
+O projeto utiliza **Baileys** em um serviço Node.js independente localizado em `gateway/`. A conexão real com o WhatsApp e o fluxo de recebimento e processamento até `completed` foram validados localmente em 16/12/2026. A recuperação do arquivo gerado e seu envio pelo Baileys continuam pendentes.
 
 Essa escolha evita depender da WhatsApp Cloud API para o cenário inicial de uso em grupos existentes e não exige uma conta empresarial ou mensalidade de um provedor de API. Baileys é uma biblioteca comunitária e não oficial: não é um produto da Meta e não oferece as mesmas garantias de estabilidade de uma integração oficial.
 
@@ -108,15 +108,15 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [x] Implementar autenticação por QR Code, persistência local da sessão e tratamento de reconexão/desconexão.
 - [x] Implementar recepção de imagens, vídeos e áudios OGG/Opus, extração dos identificadores de origem e encaminhamento multipart autenticado para a API Python.
 - [x] Adicionar testes unitários para extração de mídia, comandos e metadados do WhatsApp.
-- [x] Executar `npm install` e `npm test` localmente: instalação concluída e suíte aprovada (**8 passed, 0 failed** em 16/12/2026).
+- [x] Executar `npm install` e `npm test` localmente: instalação concluída e suíte aprovada (**13 passed, 0 failed** em 16/12/2026).
 - [ ] Revisar os scripts de instalação bloqueados pelo npm (`@whiskeysockets/baileys` e `protobufjs`), aprovar somente se necessário e repetir a instalação/testes.
 - [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
-- [ ] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma mídia até o HTTP 202 da API, com `job_id`, contexto no Redis e tarefa consumida pelo Celery.
+- [x] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma imagem até o HTTP 202 da API, com `job_id`, contexto associado, tarefa consumida pelo Celery e conclusão acompanhada pelo gateway via Polling HTTP (`completed`) em 16/12/2026.
 - [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
 
 #### Prioridade 3 — Concluir o processamento e a entrega
 
-- [ ] Implementar callback HTTP autenticado do backend para o gateway, com estado do job, referências dos arquivos e metadados de origem.
+- [x] Implementar consulta autenticada de estado do job por Polling HTTP (`GET /internal/v1/jobs/{job_id}`), com metadados públicos das saídas e sem exposição de caminhos privados do Storage.
 - [ ] Fazer o gateway recuperar os resultados em `generated/<job_id>/` e enviar a figurinha ao chat correto.
 - [ ] Implementar a entrega do áudio OGG/Opus associado à figurinha animada, conforme o formato suportado pelo Baileys.
 - [ ] Diferenciar os estados `processed` e `delivered`, tratando falhas de entrega sem reportar sucesso prematuramente.
@@ -177,8 +177,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 
 - [x] Adicionar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` às configurações da aplicação.
 - [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
-- [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.
-- [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
+- [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.- [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
 - [x] Validar localmente a URL raiz do projeto e uma chave secreta válida no ambiente de desenvolvimento.
 - [ ] Configurar e validar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` em cada ambiente de produção/execução (API e worker, quando separados).
 
@@ -357,8 +356,7 @@ O Redis manterá a correlação entre a solicitação recebida e a conversa que 
 
 **Validação automatizada local — 15/12/2026:** após essas alterações, foram executados os testes de contexto, tarefas de mídia, entrada compartilhada e endpoint interno:
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_job_context_store.py tests/test_media_tasks.py tests/test_media_intake.py tests/test_internal_api.py
+```powershell.\.venv\Scripts\python.exe -m pytest -q tests/test_job_context_store.py tests/test_media_tasks.py tests/test_media_intake.py tests/test_internal_api.py
 ```
 
 Resultado informado: **56 passed, 0 failed, 2 warnings em 8,50 s**. Os avisos são de depreciação do módulo `opentelemetry._logs` e do uso de HTTPX com `starlette.testclient`; não causaram falhas.
@@ -538,7 +536,6 @@ Configure os dois valores no arquivo local `.env`:
 SUPABASE_URL=https://<PROJECT_REF>.supabase.co
 SUPABASE_SECRET_KEY=sb_secret_SUA_CHAVE_SECRETA
 ```
-
 A chave secreta é exclusiva do backend e possui privilégios elevados. Não use a chave publicável (`sb_publishable_`) para operações administrativas do Storage. Nunca compartilhe a chave secreta, não a inclua no Git e não a imprima em logs.
 
 Em produção, configure as mesmas variáveis no ambiente de cada processo que precisar acessar o Storage. Se API e Celery worker forem serviços separados, ambos devem receber `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. Não é necessário adicionar essas credenciais ao Redis.
@@ -717,8 +714,7 @@ O teste foi iniciado pela rota de desenvolvimento `POST /dev/test-media`. Os log
 2. Tarefa `app.tasks.media.process_image` recebida (task ID: `36a1de16-9a19-4afe-ade7-2823e09aed4b`).
 3. Download do arquivo original em `incoming/2bf4f0d885694d6c8b2577a5fa689a31/fc3ab65ef1e2460aa2e87e9b6d1bceb9.bin`, com resposta HTTP 200.
 4. Processamento da imagem e geração de `sticker.webp`.
-5. Upload do resultado para `generated/2bf4f0d885694d6c8b2577a5fa689a31/sticker.webp`, com resposta HTTP 200.
-6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, em aproximadamente 4,51 segundos.
+5. Upload do resultado para `generated/2bf4f0d885694d6c8b2577a5fa689a31/sticker.webp`, com resposta HTTP 200.6. Celery registrou a tarefa como `succeeded`, retornando `status: processed`, em aproximadamente 4,51 segundos.
 
 **Estrutura confirmada no bucket privado `pysticker-media`:**
 
@@ -914,4 +910,57 @@ Configurações opcionais no `gateway/.env`:
 
 O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas. Não expõe caminhos privados do Supabase Storage. O gateway ainda não baixa nem envia os arquivos processados ao WhatsApp; essa é uma etapa posterior.
 
-**Estado da implementação:** endpoint e Polling adicionados ao código. A execução dos testes automatizados e a validação ponta a ponta com Redis Cloud, worker Celery e sessão Baileys reais precisam ser realizadas no ambiente local antes de considerar a etapa validada. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway.
+**Estado da implementação:** endpoint, Polling HTTP, testes automatizados e validação real do fluxo de recebimento e processamento foram concluídos. Em 16/12/2026, o gateway recebeu uma imagem por uma sessão Baileys autenticada, enviou-a à API Python, e acompanhou o processamento no Celery/Redis Cloud até `completed`, com `sticker.webp` disponível no Supabase Storage. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway. A recuperação e entrega do arquivo pelo WhatsApp permanecem pendentes
+
+### Evidência ponta a ponta — Baileys + Polling HTTP
+
+**Validado em 16/12/2026:** execução real com uma sessão autenticada do WhatsApp, Gateway Node.js + Baileys, FastAPI, Redis Cloud, worker Celery 5.7.0 e Supabase Storage.
+
+**Identificador da execução:**
+
+- Job ID: `73984bc052fc4cccbcdbe6b25375619e`.
+- Tipo de mídia: `image`.
+- Comando: `.make`.
+- Mensagem de origem: `AC4D08822C88779399C2730BB14FA625`.
+
+**Evidências do Gateway Node.js:**
+
+1. Baileys conectou ao WhatsApp e registrou a sessão como conectada.
+2. O gateway recebeu a imagem e registrou `Mídia recebida do WhatsApp.`.
+3. A API Python aceitou a mídia com `status: queued` e HTTP 202, retornando o job ID acima.
+4. O gateway consultou `GET /internal/v1/jobs/{job_id}` por Polling HTTP.
+5. O acompanhamento terminou com `status: completed`; o gateway identificou a saída `sticker.webp`, tipo `sticker` e MIME `image/webp`.
+
+**Evidências da API e do worker Celery:**
+
+1. FastAPI registrou `POST /internal/v1/media` com HTTP 202 e consultas `GET /internal/v1/jobs/{job_id}` com HTTP 200.
+2. O worker Celery 5.7.0 recebeu a tarefa `app.tasks.media.process_image` (task ID: `c5d5d36a-bce7-4407-be0e-7ebe8ed08a5b`).
+3. O worker baixou o original de `incoming/73984bc052fc4cccbcdbe6b25375619e/da9b6874aec74de88fdba4184bf2405e.bin`, com resposta HTTP 200 do Supabase.
+4. O worker enviou `generated/73984bc052fc4cccbcdbe6b25375619e/sticker.webp`, também com resposta HTTP 200.
+5. A tarefa terminou como `succeeded` em aproximadamente **4,73 segundos**, retornando `status: processed` e `clean: false`.
+
+**Saída identificada pelo gateway:**
+
+```json
+{
+  "id": "sticker",
+  "kind": "sticker",
+  "mime_type": "image/webp",
+  "filename": "sticker.webp"
+}
+```
+
+**Testes automatizados executados em 16/12/2026:**
+
+| Suíte | Comando | Resultado |
+| --- | --- | --- |
+| Gateway Node.js | `npm test` | **13 passed, 0 failed** |
+| Backend Python | `python -m pytest -q tests` | **126 passed, 0 failed** |
+| Total | — | **139 passed, 0 failed** |
+
+O backend reportou dois avisos de depreciação; não houve falhas nos testes.
+
+**Conclusão:** o fluxo de recebimento e processamento está validado com uma sessão real do WhatsApp: Baileys → Gateway Node.js → API Python → Celery/Redis → Supabase Storage, com retorno do estado ao gateway por Polling HTTP até `completed`.
+
+**Limite desta validação:** o gateway identificou os metadados da saída, mas ainda não baixou o arquivo gerado nem o enviou ao chat do WhatsApp. Portanto, a entrega da figurinha ao usuário e a montagem/envio da figurinha sonora continuam pendentes. A recuperação automática do acompanhamento após reinicialização do gateway também não faz parte desta etapa.
+.
