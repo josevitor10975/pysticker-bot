@@ -2,7 +2,7 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do WhatsApp por QR Code, recebe mídias e encaminha solicitações autenticadas para `POST /internal/v1/media`. Em 16/12/2026, o fluxo foi validado com uma imagem real: recebimento pelo Baileys, processamento assíncrono pela API Python/Celery, armazenamento no Supabase, acompanhamento por Polling HTTP, download autenticado do WebP e envio da figurinha ao chat de origem. A integração anterior com a WhatsApp Cloud API permanece no código como implementação legada.
+O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do WhatsApp por QR Code, recebe mídias e encaminha solicitações autenticadas para `POST /internal/v1/media`. Em 16/12/2026, o fluxo foi validado com uma imagem real: recebimento pelo Baileys, processamento assíncrono pela API Python/Celery, armazenamento no Supabase, acompanhamento por Polling HTTP, download autenticado do WebP e envio da figurinha ao chat de origem. Em 17/12/2026, um teste real com vídeo confirmou que o worker também gera e armazena `sticker.webp` e `audio.ogg` no mesmo job; a entrega desses dois artefatos como uma única figurinha sonora pelo WhatsApp ainda está pendente. A integração anterior com a WhatsApp Cloud API permanece no código como implementação legada.
 
 ## Comandos
 
@@ -971,6 +971,31 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 - O Gateway baixa a saída `sticker` como `image/webp` e chama `socket.sendMessage` para enviar a figurinha ao `chat_id` original.
 - A API não permite baixar uma saída de outro job nem solicitar caminhos arbitrários.
 - A saída de áudio OGG/Opus pode ser recuperada pelo endpoint, mas ainda não é enviada como figurinha sonora sincronizada.
+
+## Validação do processamento de vídeo com áudio pelo Gateway
+
+**Validado em 17/12/2026:** teste realizado por uma participante externa usando uma sessão real do WhatsApp conectada ao Gateway Baileys. A API FastAPI, o Redis Cloud, o worker Celery 5.7.0 e o Supabase Storage estavam ativos.
+
+**Job ID:** `8c9b0dd73bc94d80aa0057d0b5960ff3`.
+
+**Evidências do Uvicorn:**
+- `POST /internal/v1/media` respondeu HTTP `202 Accepted`.
+- O Gateway consultou `GET /internal/v1/jobs/{job_id}` por Polling HTTP.
+- O Gateway baixou `GET /internal/v1/jobs/{job_id}/outputs/sticker`, com HTTP `200 OK`.
+
+**Evidências do Celery:**
+- A tarefa `app.tasks.media.process_video` foi recebida e concluída com estado `succeeded`.
+- O worker baixou o vídeo original do prefixo `incoming/<job_id>/`.
+- O upload de `generated/<job_id>/sticker.webp` respondeu HTTP `200 OK`.
+- O upload de `generated/<job_id>/audio.ogg` respondeu HTTP `200 OK`.
+- O retorno da tarefa incluiu `animated: true` e `audio_object` apontando para o OGG gerado.
+- O processamento levou aproximadamente **106,45 segundos**.
+
+**Conclusão:** o pipeline Python processou o vídeo, gerou a animação WebP e extraiu/armazenou o áudio OGG/Opus no mesmo job. O teste também confirmou que o Gateway recuperou e enviou a saída WebP. Entretanto, o Gateway ainda seleciona apenas a saída `kind: sticker` e não baixa nem envia a saída de áudio. Portanto, esta execução **não valida a entrega de uma figurinha sonora**.
+
+**Próxima etapa:** especificar e validar a montagem do formato nativo de figurinha sonora do WhatsApp com a versão instalada de Baileys (`@whiskeysockets/baileys@7.2.3`) antes de implementar o envio.
+
+---
 
 ## Entrega real de sticker WebP pelo Gateway
 
