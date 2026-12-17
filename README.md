@@ -110,7 +110,7 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [x] Implementar autenticação por QR Code, persistência local da sessão e tratamento de reconexão/desconexão.
 - [x] Implementar recepção de imagens, vídeos e áudios OGG/Opus, extração dos identificadores de origem e encaminhamento multipart autenticado para a API Python.
 - [x] Adicionar testes unitários para extração de mídia, comandos e metadados do WhatsApp.
-- [x] Executar `npm install` e `npm test` localmente: instalação concluída e suíte aprovada (**13 passed, 0 failed** em 16/12/2026).
+- [x] Executar `npm test` localmente: suíte aprovada (**16 passed, 0 failed** em 16/12/2026). A execução real do Gateway com a sessão Baileys também foi concluída.
 - [ ] Revisar os scripts de instalação bloqueados pelo npm (`@whiskeysockets/baileys` e `protobufjs`), aprovar somente se necessário e repetir a instalação/testes.
 - [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
 - [x] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma imagem até o HTTP 202 da API, com `job_id`, contexto associado, tarefa consumida pelo Celery e conclusão acompanhada pelo gateway via Polling HTTP (`completed`) em 16/12/2026.
@@ -481,7 +481,7 @@ A conclusão de uma tarefa Celery não significa que a figurinha foi entregue. P
 - Solicitações de usuários diferentes são processadas independentemente.
 - O contexto de cada job pode ser recuperado pelo `job_id` enquanto válido.
 - Eventos repetidos não provocam processamento ou entrega duplicados.
-- O worker comunica a conclusão ao gateway por callback autenticado.
+- O gateway consulta a conclusão por Polling HTTP autenticado.
 - O estado de processamento é distinto do estado de entrega.
 - Falhas temporárias e permanentes são identificadas e tratadas.
 - O fluxo completo possui cobertura de testes automatizados e evidências de execução real.
@@ -511,7 +511,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagens em 09/12/2026 e áudio OGG/Opus e vídeo MP4 em 11/12/2026. O webhook continua síncrono. O gateway Baileys está implementado em `gateway/`, mas sua execução com sessão real e a migração do webhook legado ainda não foram validadas.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Em 16/12/2026, o gateway Baileys também completou uma entrega real de sticker WebP estático ao chat de origem. A figurinha sonora, testes concorrentes e recuperação após reinicialização do gateway permanecem pendentes. O webhook legado da WhatsApp Cloud API ainda está no código.
 
 ### Configurar Redis Cloud
 
@@ -910,7 +910,7 @@ Configurações opcionais no `gateway/.env`:
 - `JOB_POLL_TIMEOUT_MS=300000` — tempo máximo de acompanhamento (5 minutos por padrão).
 - `API_TIMEOUT_MS=60000` — timeout individual de cada chamada HTTP.
 
-O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas, sem expor caminhos privados do Storage. Para jobs concluídos, `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` permite baixar somente uma saída registrada naquele job, usando Bearer interno. O gateway usa esse endpoint para recuperar `sticker.webp` e chamar o envio de sticker pelo Baileys. A validação real dessa entrega ainda está pendente.
+O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas, sem expor caminhos privados do Storage. Para jobs concluídos, `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` permite baixar somente uma saída registrada naquele job, usando Bearer interno. O gateway usa esse endpoint para recuperar `sticker.webp` e enviar a figurinha pelo Baileys; o download e o envio foram validados em sessão real em 16/12/2026.
 
 **Estado da implementação:** endpoint, Polling HTTP, testes automatizados e validação real do fluxo de recebimento e processamento foram concluídos. Em 16/12/2026, o gateway recebeu uma imagem por uma sessão Baileys autenticada, enviou-a à API Python, e acompanhou o processamento no Celery/Redis Cloud até `completed`, com `sticker.webp` disponível no Supabase Storage. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway. O código de recuperação e envio do sticker WebP foi implementado; a execução automatizada e a validação real no WhatsApp permanecem pendentes
 
@@ -952,7 +952,7 @@ O endpoint de consulta retorna o estado, a origem da mensagem e metadados públi
 }
 ```
 
-**Testes automatizados executados em 16/12/2026:**
+**Testes automatizados da primeira validação de recebimento/processamento em 16/12/2026 (registro histórico):**
 
 | Suíte | Comando | Resultado |
 | --- | --- | --- |
@@ -960,16 +960,18 @@ O endpoint de consulta retorna o estado, a origem da mensagem e metadados públi
 | Backend Python | `python -m pytest -q tests` | **126 passed, 0 failed** |
 | Total | — | **139 passed, 0 failed** |
 
+A execução posterior de entrega real, documentada abaixo, passou com 16 testes Node.js e 135 testes Python.
+
 O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 **Conclusão:** o fluxo de recebimento e processamento está validado com uma sessão real do WhatsApp: Baileys → Gateway Node.js → API Python → Celery/Redis → Supabase Storage, com retorno do estado ao gateway por Polling HTTP até `completed`.
 
-**Limite desta validação:** o gateway identificou os metadados da saída, mas ainda não baixou o arquivo gerado nem o enviou ao chat do WhatsApp. Portanto, a entrega da figurinha ao usuário e a montagem/envio da figurinha sonora continuam pendentes. A recuperação automática do acompanhamento após reinicialização do gateway também não faz parte desta etapa.
+**Limite desta validação histórica:** esta execução anterior comprovou recebimento e processamento até `completed`, mas não incluiu download nem envio do arquivo. A entrega real foi validada em uma execução posterior, documentada na seção `Entrega real de sticker WebP pelo Gateway`. A figurinha sonora e a recuperação automática após reinicialização do gateway continuam pendentes.
 .
 
 ## Implementação inicial da entrega de sticker pelo Gateway
 
-**Código adicionado à `master` em 16/12/2026; validação local e envio real ainda pendentes.**
+**Implementação e validação real concluídas em 16/12/2026; evidência detalhada registrada na seção seguinte.**
 
 - A API interna oferece `GET /internal/v1/jobs/{job_id}/outputs/{output_id}`, protegido pelo mesmo Bearer interno.
 - O backend só permite baixar saídas registradas no contexto de um job concluído. O identificador público é convertido em nome de arquivo conhecido pelo Python; o Gateway não recebe caminhos privados nem credenciais do Supabase.
