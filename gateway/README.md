@@ -58,3 +58,48 @@ npm test
 ```
 
 Os testes atuais cobrem a extração de mídias e metadados sem exigir uma sessão real do WhatsApp. Os testes de envio da figurinha sonora deverão incluir uma validação de integração com sessão real.
+
+
+## Prova de conceito — figurinha sonora
+
+Foi criado um experimento isolado em `src/experiments/audio-sticker/`. Ele não altera o fluxo normal de recebimento e envio do Gateway.
+
+A implementação usa a API nativa do Baileys 7.2.3:
+
+```js
+await socket.sendMessage(chatJid, {
+  sticker: stickerBuffer,
+  sound: soundBuffer,
+});
+```
+
+O Baileys prepara e envia os dois arquivos na mesma mensagem, associa o `audioMessage` ao `stickerMessage` e envolve o conteúdo em `audioStickerMessage`. O helper oficial valida OGG/Opus ou MP4/M4A, tamanho máximo de 1.000.000 bytes e duração legível de até 30 segundos. Não é necessário montar protobuf ou adicionar manualmente `sound-sha256` ao EXIF para esse caminho de envio. Consulte o código da versão fixada: [sticker-sound.ts](https://github.com/WhiskeySockets/Baileys/blob/v7.2.3/packages/baileys/src/Utils/sticker-sound.ts) e [messages.ts](https://github.com/WhiskeySockets/Baileys/blob/v7.2.3/packages/baileys/src/Utils/messages.ts).
+
+### Testes automatizados
+
+```powershell
+npm test
+```
+
+Os testes cobrem o contrato do adaptador e garantem que sticker e áudio sejam passados juntos em uma única chamada `sendMessage`. Eles não comprovam a aceitação do WhatsApp nem a reprodução do som em um cliente real.
+
+### Envio manual controlado
+
+Coloque um WebP e um OGG/Opus de teste em arquivos locais. No `gateway/.env`, configure:
+
+```env
+AUDIO_STICKER_POC_CONFIRM=SEND
+AUDIO_STICKER_TEST_CHAT_JID=5511999999999@s.whatsapp.net
+AUDIO_STICKER_TEST_WEBP=./fixtures/sticker.webp
+AUDIO_STICKER_TEST_OGG=./fixtures/sound.ogg
+```
+
+Substitua o JID e os caminhos por valores reais de um chat de teste e arquivos que você tenha revisado. O envio só ocorre quando `AUDIO_STICKER_POC_CONFIRM=SEND` está definido explicitamente.
+
+Execute:
+
+```powershell
+npm run poc:audio-sticker
+```
+
+O runner usa a sessão Baileys configurada em `BAILEYS_AUTH_DIR` (padrão `.auth`) e envia uma única mensagem ao JID informado. A execução real ainda precisa ser feita e conferida visualmente/sonoramente em um cliente WhatsApp. A POC não está integrada ao fluxo principal nem prova compatibilidade em todos os clientes.
