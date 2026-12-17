@@ -25,6 +25,20 @@ def upload_generated_media(local_path: str | Path, job_id: str, media_kind: str)
     filename, mime = outputs[media_kind]
     return upload_file(local_path, f"generated/{job_id}/{filename}", content_type=mime)
 
+def download_generated_media(job_id: str, output_id: str, destination: str | Path) -> Path:
+    """Download a known generated output belonging to the supplied job."""
+    job_id = _safe_job_id(job_id)
+    outputs = {
+        "sticker": ("sticker.webp", "image/webp"),
+        "audio": ("audio.ogg", "audio/ogg"),
+    }
+    if output_id not in outputs:
+        raise ValueError("Unsupported generated output identifier.")
+
+    filename, _content_type = outputs[output_id]
+    return download_file(f"generated/{job_id}/{filename}", destination)
+
+
 def cleanup_job_files(object_paths: list[str]) -> None:
     for object_path in object_paths:
         if not object_path.startswith(("incoming/", "generated/")):
