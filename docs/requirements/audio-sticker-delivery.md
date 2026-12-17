@@ -31,7 +31,7 @@ A definição de protocolo de Baileys na tag `v7.2.3` contém:
 - `StickerMessage.audioMessage` (campo 26), que associa o áudio à mensagem de sticker.
 - `StickerMessage.isAnimated`, para identificar a animação.
 
-O código dessa versão também inclui `Utils/sticker-sound.ts`, com validações de formato, tamanho e duração, além da função `wrapSoundSticker`, que envolve a mensagem em `audioStickerMessage`.
+O código dessa versão inclui `Utils/sticker-sound.ts` e integra a opção pública `sound` ao fluxo de `sendMessage`. Ao receber `{ sticker, sound }`, o Baileys valida o áudio, prepara os uploads do sticker e do áudio, associa `audioMessage` ao `stickerMessage` e envolve o conteúdo em `audioStickerMessage` por meio de `wrapSoundSticker`.
 
 Referências de implementação:
 - [Baileys v7.2.3 — WAProto.proto](https://github.com/WhiskeySockets/Baileys/blob/v7.2.3/packages/proto/WAProto.proto)
@@ -39,7 +39,7 @@ Referências de implementação:
 - [Baileys v7.2.3 — messages.ts](https://github.com/WhiskeySockets/Baileys/blob/v7.2.3/packages/baileys/src/Utils/messages.ts)
 - [Referência comunitária — formato de figurinha sonora](https://github.com/alexarlindo/wa-audio-sticker-bot/blob/main/docs/como-funciona.md)
 
-A existência dos campos no protocolo não comprova, isoladamente, que o fluxo atual de `socket.sendMessage` do projeto monte e envie corretamente a mensagem composta. Isso deve ser demonstrado em uma prova de conceito antes da integração definitiva.
+A API nativa de envio composto foi identificada no código da versão instalada. Ainda é necessário validar o comportamento com os artefatos reais do PySticker Bot e confirmar a reprodução em uma sessão WhatsApp.
 
 ## 4. Comportamento funcional esperado
 
@@ -58,20 +58,20 @@ Os comandos acima descrevem o comportamento desejado. Os modificadores ainda pre
 ### 5.1 Prova de conceito do formato
 
 - [ ] Confirmar que a versão instalada de Baileys 7.2.3 aceita a montagem da mensagem composta sem patch improvisado.
-- [ ] Identificar como preparar/upload dos dois arquivos e como construir `StickerMessage.audioMessage`.
-- [ ] Confirmar o envelope `Message.audioStickerMessage` e o envio pela API de socket adequada.
-- [ ] Preparar EXIF no WebP com o hash SHA-256 do áudio final, codificado em Base64, conforme o formato observado na referência técnica.
+- [x] Identificar o caminho nativo de preparação e upload dos dois arquivos: `socket.sendMessage(jid, { sticker, sound })`.
+- [x] Confirmar no código Baileys 7.2.3 que `sendMessage` associa `StickerMessage.audioMessage` e aplica o envelope `Message.audioStickerMessage`.
+- [x] Verificar o helper oficial: o caminho nativo `{ sticker, sound }` não exige adicionar manualmente `sound-sha256` ao EXIF. Manter os metadados de sticker já produzidos pelo pipeline.
 - [ ] Validar que o áudio está em OGG/Opus e que o WebP é animado e compatível.
 - [ ] Enviar a prova de conceito a um chat de teste e confirmar no WhatsApp que o som está associado ao sticker, não em uma segunda mensagem.
 
 ### 5.2 Restrições de mídia
 
-As validações observadas no helper de Baileys v7.2.3 devem ser tratadas como requisitos da prova de conceito:
+As validações implementadas em `readStickerSound` no Baileys v7.2.3 são:
 
 - Áudio OGG/Opus ou MP4/M4A; o pipeline atual produz OGG/Opus.
 - Tamanho máximo do áudio: 1 MB.
 - Duração máxima do áudio: 30 segundos.
-- O formato WebP e seus metadados precisam cumprir os requisitos de sticker sonoro do WhatsApp.
+- O WebP é preparado pelo fluxo de sticker do Baileys; confirmar em cliente real se a animação e os metadados atuais do pipeline são aceitos.
 - Verificar também os limites de tamanho do WebP, dimensões, animação e compatibilidade em clientes reais; não assumir que o limite de mídia comum é suficiente.
 
 Se o artefato atual ultrapassar os limites, registrar a evidência e propor ajuste específico no pipeline em outro requisito, em vez de alterar silenciosamente a saída existente.
