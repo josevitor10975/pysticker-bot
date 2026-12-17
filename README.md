@@ -2,7 +2,7 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A instalação das dependências, os testes unitários e a conexão com uma sessão real do WhatsApp foram validados. Em 16/12/2026, uma imagem recebida pelo Baileys percorreu o gateway, a API Python, o Celery e o Supabase; o gateway acompanhou o job por Polling HTTP até `completed`. A entrega do arquivo gerado de volta ao WhatsApp ainda está pendente. A integração anterior com a WhatsApp Cloud API permanece no código.
+A estrutura inicial do gateway Node.js + Baileys foi adicionada em `gateway/`. O serviço possui conexão por QR Code, persistência local da sessão, recepção e download de mídias suportadas e encaminhamento autenticado para `POST /internal/v1/media`. A instalação das dependências, os testes unitários e a conexão com uma sessão real do WhatsApp foram validados. Em 16/12/2026, uma imagem recebida pelo Baileys percorreu o gateway, a API Python, o Celery e o Supabase; o gateway acompanhou o job por Polling HTTP até `completed`. A implementação inicial do download autenticado e envio de sticker WebP pelo Baileys foi adicionada à `master`; a validação real do envio no WhatsApp ainda está pendente. A integração anterior com a WhatsApp Cloud API permanece no código.
 
 ## Comandos
 
@@ -29,7 +29,7 @@ O pipeline Python já possui processamento de imagem, vídeo e áudio. O formato
 
 ### Arquitetura escolhida
 
-O projeto utiliza **Baileys** em um serviço Node.js independente localizado em `gateway/`. A conexão real com o WhatsApp e o fluxo de recebimento e processamento até `completed` foram validados localmente em 16/12/2026. A recuperação do arquivo gerado e seu envio pelo Baileys continuam pendentes.
+O projeto utiliza **Baileys** em um serviço Node.js independente localizado em `gateway/`. A conexão real com o WhatsApp e o fluxo de recebimento e processamento até `completed` foram validados localmente em 16/12/2026. O endpoint autenticado de recuperação do arquivo e a chamada de envio de sticker pelo Baileys já estão implementados no código; falta executar os testes locais e validar o envio em uma sessão real.
 
 Essa escolha evita depender da WhatsApp Cloud API para o cenário inicial de uso em grupos existentes e não exige uma conta empresarial ou mensalidade de um provedor de API. Baileys é uma biblioteca comunitária e não oficial: não é um produto da Meta e não oferece as mesmas garantias de estabilidade de uma integração oficial.
 
@@ -49,8 +49,10 @@ O contexto de cada solicitação deve carregar identificadores como `job_id`, `c
 2. O gateway encaminha a mídia e os metadados ao backend Python.
 3. O backend armazena o original em `incoming/` e publica uma tarefa no Celery.
 4. O worker baixa o arquivo, processa a mídia e salva os resultados em `generated/`.
-5. O gateway recebe o resultado e envia a figurinha com som ao mesmo chat de origem.
-6. Os arquivos temporários são removidos conforme a política de limpeza.
+5. O gateway consulta o estado por Polling HTTP e, ao receber `completed`, solicita a saída por endpoint interno autenticado.
+6. Python valida a saída, recupera o arquivo do bucket privado e transmite os bytes ao gateway.
+7. O gateway envia o WebP como sticker ao mesmo chat de origem usando Baileys.
+8. O envio de áudio junto da animação como uma única figurinha sonora permanece pendente.
 
 ### Sessão e segurança
 
@@ -908,9 +910,9 @@ Configurações opcionais no `gateway/.env`:
 - `JOB_POLL_TIMEOUT_MS=300000` — tempo máximo de acompanhamento (5 minutos por padrão).
 - `API_TIMEOUT_MS=60000` — timeout individual de cada chamada HTTP.
 
-O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas. Não expõe caminhos privados do Supabase Storage. O gateway ainda não baixa nem envia os arquivos processados ao WhatsApp; essa é uma etapa posterior.
+O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas, sem expor caminhos privados do Storage. Para jobs concluídos, `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` permite baixar somente uma saída registrada naquele job, usando Bearer interno. O gateway usa esse endpoint para recuperar `sticker.webp` e chamar o envio de sticker pelo Baileys. A validação real dessa entrega ainda está pendente.
 
-**Estado da implementação:** endpoint, Polling HTTP, testes automatizados e validação real do fluxo de recebimento e processamento foram concluídos. Em 16/12/2026, o gateway recebeu uma imagem por uma sessão Baileys autenticada, enviou-a à API Python, e acompanhou o processamento no Celery/Redis Cloud até `completed`, com `sticker.webp` disponível no Supabase Storage. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway. A recuperação e entrega do arquivo pelo WhatsApp permanecem pendentes
+**Estado da implementação:** endpoint, Polling HTTP, testes automatizados e validação real do fluxo de recebimento e processamento foram concluídos. Em 16/12/2026, o gateway recebeu uma imagem por uma sessão Baileys autenticada, enviou-a à API Python, e acompanhou o processamento no Celery/Redis Cloud até `completed`, com `sticker.webp` disponível no Supabase Storage. O acompanhamento atual fica em memória e não é recuperado automaticamente após reinicialização do gateway. O código de recuperação e envio do sticker WebP foi implementado; a execução automatizada e a validação real no WhatsApp permanecem pendentes
 
 ### Evidência ponta a ponta — Baileys + Polling HTTP
 
@@ -964,3 +966,16 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 **Limite desta validação:** o gateway identificou os metadados da saída, mas ainda não baixou o arquivo gerado nem o enviou ao chat do WhatsApp. Portanto, a entrega da figurinha ao usuário e a montagem/envio da figurinha sonora continuam pendentes. A recuperação automática do acompanhamento após reinicialização do gateway também não faz parte desta etapa.
 .
+
+## Implementação inicial da entrega de sticker pelo Gateway
+
+**Código adicionado à `master` em 16/12/2026; validação local e envio real ainda pendentes.**
+
+- A API interna oferece `GET /internal/v1/jobs/{job_id}/outputs/{output_id}`, protegido pelo mesmo Bearer interno.
+- O backend só permite baixar saídas registradas no contexto de um job concluído. O identificador público é convertido em nome de arquivo conhecido pelo Python; o Gateway não recebe caminhos privados nem credenciais do Supabase.
+- O arquivo é recuperado do bucket privado e transmitido como resposta binária, com MIME e nome de arquivo definidos pelo backend.
+- O Gateway baixa a saída `sticker` como `image/webp` e chama `socket.sendMessage` para enviar a figurinha ao `chat_id` original.
+- A API não permite baixar uma saída de outro job nem solicitar caminhos arbitrários.
+- A saída de áudio OGG/Opus pode ser recuperada pelo endpoint, mas ainda não é enviada como figurinha sonora sincronizada.
+
+**Próxima validação local:** executar `python -m pytest -q tests` na raiz e `npm test` em `gateway/`. Depois, iniciar API, worker e Gateway e enviar uma imagem real pelo WhatsApp para confirmar o recebimento da figurinha no chat original. Não considerar a entrega concluída até observar essa mensagem no WhatsApp.
