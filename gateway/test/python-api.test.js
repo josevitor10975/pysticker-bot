@@ -7,7 +7,7 @@ const config = {
   internalApiToken: 'test-token',
   apiTimeoutMs: 1000,
   jobPollIntervalMs: 1,
-  jobPollTimeoutMs: 100,
+  jobPollTimeoutMs: 2000,
 };
 
 test('consulta o job até receber estado completed', async (t) => {

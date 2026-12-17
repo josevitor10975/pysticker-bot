@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
-from fastapi.background import BackgroundTask
+from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
 from redis.exceptions import RedisError
