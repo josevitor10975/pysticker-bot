@@ -106,3 +106,12 @@ test('extrai chat, remetente e mensagem sem interpretar os identificadores', () 
 test('retorna null quando faltam metadados de origem', () => {
   assert.equal(getOriginMetadata({ key: { remoteJid: 'chat@g.us' } }), null);
 });
+
+
+test('resolve somente reconhece a raiz do comando make e deixa opções para validação', () => {
+  assert.equal(resolveCommand('.make .sound'), '.make .sound');
+  assert.equal(resolveCommand('.make .silent'), '.make .silent');
+  assert.equal(resolveCommand('.make .clean'), '.make .clean');
+  assert.equal(resolveCommand('.make sound'), '.make sound');
+  assert.equal(resolveCommand('.make .sound extra'), '.make .sound extra');
+});
