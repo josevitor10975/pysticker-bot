@@ -21,7 +21,21 @@ export function loadConfig(env = process.env) {
     throw new Error('PYTHON_API_URL precisa utilizar HTTP ou HTTPS.');
   }
 
+  const authorizedGroups = new Set(
+    (env.AUTHORIZED_GROUPS || '')
+      .split(',')
+      .map((groupId) => groupId.trim())
+      .filter(Boolean),
+  );
+
+  for (const groupId of authorizedGroups) {
+    if (!groupId.endsWith('@g.us')) {
+      throw new Error('AUTHORIZED_GROUPS aceita somente JIDs de grupos terminados em @g.us.');
+    }
+  }
+
   return {
+    authorizedGroups,
     pythonApiUrl: pythonApiUrl.toString().replace(/\/$/, ''),
     internalApiToken,
     maxUploadBytes:
