@@ -6,7 +6,7 @@ O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do What
 
 ## Comandos
 
-Na versão inicial do gateway Baileys, envie o comando na legenda da própria mídia. Quando não houver comando explícito, o gateway utiliza `.make` por padrão. O suporte a comandos enviados como resposta a outra mensagem ainda está pendente. Os comandos `.make silent` e `.make sound` também ainda não são aceitos pelo endpoint interno atual.
+O Gateway exige `.make` explícito na legenda da própria mídia e só processa mensagens de grupos cadastrados em `AUTHORIZED_GROUPS`. Sem grupo autorizado ou sem comando explícito, a mídia é ignorada antes do download e do HTTP. O suporte a comandos enviados como resposta a outra mensagem ainda está pendente. Os comandos `.make silent` e `.make sound` também ainda não são aceitos pelo endpoint interno atual.
 
 - `.make` — comando padrão; a entrega automática de áudio em vídeos é o comportamento desejado, mas ainda não está implementada no Gateway.
 - `.make silent` — deverá entregar a animação sem áudio; interpretação do modificador ainda pendente.
@@ -115,6 +115,9 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
 - [x] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma imagem até o HTTP 202 da API, com `job_id`, contexto associado, tarefa consumida pelo Celery e conclusão acompanhada pelo gateway via Polling HTTP (`completed`) em 16/12/2026.
 - [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
+- [x] Implementar allowlist de grupos por `AUTHORIZED_GROUPS` com política default deny; grupos fora da lista são ignorados antes do download e do HTTP (18/12/2026).
+- [x] Exigir `.make` explícito na legenda; remover o fallback que convertia qualquer mídia em `.make` (18/12/2026).
+- [ ] Criar/configurar o grupo `PyStickerBot Grupo`, cadastrar seu JID em `AUTHORIZED_GROUPS` e validar em sessão real que outros grupos e mídias sem comando não geram download, HTTP ou job.
 
 #### Prioridade 3 — Concluir o processamento e a entrega
 
@@ -1020,6 +1023,24 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 **Limites da validação:** a entrega real comprovada é de uma figurinha WebP estática gerada a partir de imagem. Não comprova entrega de vídeo, áudio, figurinha sonora sincronizada, processamento concorrente, idempotência nem recuperação automática após reinicialização do gateway ou da API. Esses cenários permanecem no backlog.
 
+
+## Segurança de entrada do Gateway — allowlist e comando explícito
+
+**Implementação registrada na `master` em 18/12/2026; validação local e em sessão real ainda pendentes.**
+
+- `gateway/src/config.js` carrega `AUTHORIZED_GROUPS` como lista de JIDs `@g.us`; lista vazia significa nenhum grupo autorizado.
+- `gateway/src/whatsapp.js` verifica o grupo antes de extrair/baixar mídia e antes de chamar a API Python.
+- `gateway/src/media.js` não aplica mais `.make` implicitamente; legenda sem comando válido retorna `null`.
+- Testes unitários cobrem o matcher de comando e a allowlist.
+- Baileys ainda recebe eventos da conta WhatsApp conectada. O isolamento é aplicado pelo Gateway: eventos de outros grupos são descartados localmente antes de download e HTTP.
+
+**Configuração local:** adicione ao `gateway/.env` o JID exato do grupo permitido:
+
+```env
+AUTHORIZED_GROUPS=120363000000000000@g.us
+```
+
+Use o JID real retornado pelo Baileys; o valor acima é apenas ilustrativo. Não marque a validação como concluída até testar grupo autorizado, grupo não autorizado e mídia sem `.make` com a sessão real.
 
 ## Prova de conceito isolada — figurinha sonora Baileys
 
