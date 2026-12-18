@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test",
-    "poc:audio-sticker": "node src/experiments/audio-sticker/run-poc.js"
+    "poc:audio-sticker": "node src/experiments/audio-sticker/run-poc.js",
+    "groups:list": "node src/scripts/list-groups.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.2.3",
