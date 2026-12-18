@@ -17,7 +17,7 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Preencha `INTERNAL_API_TOKEN` no arquivo `.env`. O valor deve corresponder ao segredo usado pela API Python. Não compartilhe nem versione esse arquivo.
+Preencha `INTERNAL_API_TOKEN` no arquivo `.env`. O valor deve corresponder ao segredo usado pela API Python. Configure também `AUTHORIZED_GROUPS` com o JID exato do grupo de teste, por exemplo `120363000000000000@g.us`. Não compartilhe nem versione esse arquivo. Sem JID autorizado, o Gateway não processará nenhum grupo.
 
 ## Execução
 
@@ -31,14 +31,15 @@ Na primeira conexão, leia o QR Code exibido no terminal usando o WhatsApp do n�
 
 ## Fluxo implementado
 
-1. Baileys recebe uma mensagem nova contendo imagem, áudio OGG/Opus ou vídeo MP4.
-2. O gateway identifica `chat_id`, `sender_id` e `message_id`.
-3. O arquivo é baixado e enviado como `multipart/form-data` para `POST /internal/v1/media`.
+1. Baileys recebe eventos da conta conectada; o Gateway só considera mensagens cujo `remoteJid` esteja em `AUTHORIZED_GROUPS`.
+2. O Gateway exige uma mídia suportada e o comando `.make` explícito na legenda.
+3. Somente depois dessas verificações identifica `chat_id`, `sender_id` e `message_id`, valida o tamanho e baixa o arquivo.
+4. O arquivo é enviado como `multipart/form-data` para `POST /internal/v1/media`.
 4. A API Python valida a requisição, persiste o contexto no Redis e publica a tarefa no Celery.
 5. O gateway registra o `job_id` retornado pela API e acompanha o job por Polling HTTP.
 6. Quando o job termina, o gateway baixa a saída `sticker` (`image/webp`) pelo endpoint interno autenticado e envia a figurinha ao chat de origem.
 
-O gateway ignora mensagens enviadas pela própria conta, mensagens sem mídia suportada e eventos de histórico (`append`). O comando é lido da legenda; quando não há um comando `.make` explícito, utiliza `.make` por padrão.
+O gateway ignora mensagens enviadas pela própria conta, mensagens sem mídia suportada e eventos de histórico (`append`). A allowlist `AUTHORIZED_GROUPS` contém JIDs de grupos separados por vírgula; se estiver vazia, nenhum grupo é autorizado. Mensagens fora da allowlist são descartadas antes do download da mídia e antes de qualquer chamada HTTP. Dentro dos grupos autorizados, somente mídias com `.make` explícito na legenda são processadas; legendas comuns e mídias sem comando são ignoradas. Baileys continua recebendo eventos da conta conectada, mas o Gateway aplica esse filtro localmente.
 
 ## Estado atual e limitações
 
