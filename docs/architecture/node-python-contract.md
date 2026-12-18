@@ -173,7 +173,7 @@ Os textos definitivos das respostas poderão acompanhar as mensagens já utiliza
 
 - Persistência e TTL do contexto no Redis: seção 2.5.
 - Implementação do serviço Node.js e da sessão Baileys: estrutura inicial implementada em `gateway/`; validação local e sessão real pendentes.
-- Integração real entre Baileys e `media_intake.py`: validação ponta a ponta pendente.
+- Integração real entre Baileys e `media_intake.py`: validada em sessão real em 18/12/2026 para os seis cenários documentados no README. A validação específica de grupos autorizados e não autorizados permanece no backlog.
 - Callback de conclusão e envio dos resultados ao WhatsApp: seção 2.8.
 - Idempotência, retries e recuperação de solicitações duplicadas: Etapa 3.
 
