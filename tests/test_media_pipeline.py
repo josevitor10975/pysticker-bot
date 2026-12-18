@@ -40,6 +40,7 @@ def test_video_sound_requires_audio_and_normalizes_it(monkeypatch, tmp_path):
     sticker = tmp_path / "sticker.webp"
     extracted = tmp_path / "extracted.ogg"
     normalized = tmp_path / "audio.ogg"
+    normalized.write_bytes(b"opus")
     monkeypatch.setattr(media_pipeline, "create_animated_sticker", lambda *a, **k: sticker)
     monkeypatch.setattr(media_pipeline, "has_audio", lambda path: True)
     monkeypatch.setattr(media_pipeline, "extract_audio", lambda *a, **k: extracted)
