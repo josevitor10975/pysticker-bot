@@ -49,7 +49,7 @@ export async function waitForJob({ config, jobId, logger }) {
   throw new Error(`Tempo limite de acompanhamento excedido para o job ${jobId}.`);
 }
 
-export async function downloadJobOutput({ config, jobId, outputId }) {
+export async function downloadJobOutput({ config, jobId, outputId, expectedMimeType = 'image/webp' }) {
   const response = await fetch(
     `${config.pythonApiUrl}/internal/v1/jobs/${encodeURIComponent(jobId)}/outputs/${encodeURIComponent(outputId)}`,
     {
@@ -68,8 +68,8 @@ export async function downloadJobOutput({ config, jobId, outputId }) {
   }
 
   const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
-  if (contentType !== 'image/webp') {
-    throw new Error(`Tipo de saída inesperado: ${contentType || 'desconhecido'}.`);
+  if (contentType !== expectedMimeType) {
+    throw new Error(`Tipo de saída inesperado: ${contentType || 'desconhecido'}; esperado: ${expectedMimeType}.`);
   }
 
   const buffer = Buffer.from(await response.arrayBuffer());
