@@ -1029,7 +1029,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 ## Segurança de entrada do Gateway — allowlist e comando explícito
 
-**Implementação registrada na `master` em 18/12/2026; validação local e em sessão real ainda pendentes.**
+**Implementação e testes unitários registrados na `master` em 18/12/2026.** O descarte de mídias sem comando foi confirmado em sessão real na mesma data. A validação em sessão real da allowlist com grupos autorizados e não autorizados permanece pendente.
 
 - `gateway/src/config.js` carrega `AUTHORIZED_GROUPS` como lista de JIDs `@g.us`; lista vazia significa nenhum grupo autorizado.
 - `gateway/src/whatsapp.js` verifica o grupo antes de extrair/baixar mídia e antes de chamar a API Python.
