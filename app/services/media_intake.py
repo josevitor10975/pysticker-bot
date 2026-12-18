@@ -72,8 +72,9 @@ def enqueue_media(
             415,
         )
 
+    normalized_command = " ".join((command or "").strip().lower().split())
     try:
-        parsed_command = parse_command(command)
+        parsed_command = parse_command(normalized_command)
     except CommandParseError as exc:
         raise MediaIntakeError(str(exc), 400) from exc
 
@@ -113,7 +114,7 @@ def enqueue_media(
                 {
                     **origin_context,
                     "media_type": media_type,
-                    "command": command.strip().lower(),
+                    "command": normalized_command,
                 },
             )
             context_saved = True
@@ -138,7 +139,7 @@ def enqueue_media(
             "task_id": async_result.id,
             "input_object": incoming_object,
             "media_type": media_type,
-            "command": command.strip().lower(),
+            "command": normalized_command,
             "size_bytes": size_bytes,
             "storage_objects_preserved": True,
         }
