@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   extractMedia,
   getOriginMetadata,
+  isAuthorizedGroup,
   resolveCommand,
   unwrapMessageContent,
 } from '../src/media.js';
@@ -67,10 +68,23 @@ test('aceita documentos apenas quando o MIME type é suportado', () => {
   assert.equal(unsupported, null);
 });
 
-test('usa .make por padrão e preserva comandos .make explícitos', () => {
-  assert.equal(resolveCommand(undefined), '.make');
-  assert.equal(resolveCommand('legenda comum'), '.make');
+test('exige comando .make explícito na legenda da mídia', () => {
+  assert.equal(resolveCommand(undefined), null);
+  assert.equal(resolveCommand(''), null);
+  assert.equal(resolveCommand('legenda comum'), null);
+  assert.equal(resolveCommand('.make'), '.make');
   assert.equal(resolveCommand(' .MAKE CLEAN '), '.MAKE CLEAN');
+  assert.equal(resolveCommand('.make-something'), null);
+});
+
+test('autoriza somente JIDs de grupos cadastrados explicitamente', () => {
+  const allowed = new Set(['120363000000000000@g.us']);
+
+  assert.equal(isAuthorizedGroup('120363000000000000@g.us', allowed), true);
+  assert.equal(isAuthorizedGroup('120363999999999999@g.us', allowed), false);
+  assert.equal(isAuthorizedGroup('5511999999999@s.whatsapp.net', allowed), false);
+  assert.equal(isAuthorizedGroup('120363000000000000@g.us', new Set()), false);
+  assert.equal(isAuthorizedGroup(null, allowed), false);
 });
 
 test('extrai chat, remetente e mensagem sem interpretar os identificadores', () => {
