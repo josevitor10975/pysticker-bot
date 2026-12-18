@@ -59,6 +59,7 @@ O contexto de cada solicitação deve carregar identificadores como `job_id`, `c
 - Utilizar preferencialmente um **número secundário dedicado ao bot**, não a conta pessoal principal.
 - Persistir os arquivos de autenticação do Baileys em armazenamento privado e durável.
 - Nunca versionar a pasta de sessão, QR Codes, tokens ou arquivos de credenciais.
+- Para descobrir o JID do grupo autorizado, parar o Gateway e executar `cd gateway; npm run groups:list`. O utilitário reutiliza a sessão `BAILEYS_AUTH_DIR`, lista os grupos participantes e procura `TARGET_GROUP_NAME` (padrão `PyStickerBot Grupo`); copiar o JID real retornado para `AUTHORIZED_GROUPS` no `gateway/.env`.
 - Restringir o acesso ao serviço gateway e à comunicação entre gateway e API.
 - Planejar reconexão, expiração e recuperação da sessão.
 
