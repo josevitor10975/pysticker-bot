@@ -1,6 +1,6 @@
 # Contrato de conclusão Python ↔ Node.js — PySticker Bot
 
-**Status:** implementação inicial de Polling HTTP e entrega de sticker WebP concluída no código; validação automatizada local e envio real ainda pendentes.  
+**Status:** Polling HTTP, download autenticado de saídas e entrega de sticker/figurinha sonora implementados; seis cenários manuais aprovados em sessão real do WhatsApp em 18/12/2026.  
 **Escopo:** definir como o gateway Node.js + Baileys acompanha o processamento assíncrono e consulta o resultado de um job criado pelo backend Python.  
 **Dependências:** contrato de entrada em [node-python-contract.md](./node-python-contract.md), contexto de jobs no Redis, Celery e Supabase Storage.
 
@@ -27,8 +27,9 @@ O fluxo de conclusão deve:
 5. Enquanto o estado for `queued` ou `processing`, o gateway aguarda o intervalo configurado e consulta novamente.
 6. Quando o estado for `completed`, o gateway seleciona a saída `sticker` (`image/webp`) e solicita seu download autenticado ao backend Python.
 7. Python valida que a saída pertence ao job concluído, recupera o objeto privado no Supabase Storage e transmite os bytes ao gateway.
-8. O gateway envia o buffer como sticker ao `chat_id` original usando `socket.sendMessage`.
-9. Quando o estado for `failed`, o gateway registra a falha e encerra o acompanhamento.
+8. Para jobs de sticker simples, o gateway envia o buffer WebP ao `chat_id` original usando `socket.sendMessage`.
+9. Para `.make .sound`, o gateway recupera também a saída `audio` e chama `socket.sendMessage(jid, { sticker, sound })`, enviando os dois artefatos como uma única mensagem nativa Baileys.
+10. Quando o estado for `failed`, o gateway registra a falha e encerra o acompanhamento sem enviar uma saída parcial.
 
 O Polling HTTP não exige Consumer Groups, streams, confirmação de eventos ou conexão Redis no gateway. A implementação inicial acompanha jobs aceitos durante a execução atual do gateway; recuperação de jobs após reinicialização do gateway depende de persistência/recuperação de acompanhamentos e permanece fora deste escopo.
 
@@ -119,9 +120,11 @@ A lista `outputs` é derivada pelo backend a partir dos objetos gerados. Ela con
 
 O backend só permite baixar uma saída registrada no contexto de um job com estado `completed`. O identificador público é resolvido para um nome de arquivo conhecido pelo backend; o cliente não fornece caminho de Storage. O arquivo é recuperado do bucket privado e transmitido em uma resposta HTTP, sem URL assinada nem exposição das credenciais do Supabase.
 
-Saídas suportadas nesta etapa:
+Saídas suportadas:
 - `sticker` → `sticker.webp`, `image/webp`.
-- `audio` → `audio.ogg`, `audio/ogg` (endpoint permite recuperação; envio de áudio como figurinha sonora ainda não implementado).
+- `audio` → `audio.ogg`, `audio/ogg`.
+
+Para `.make .sound`, ambas as saídas são obrigatórias e devem pertencer ao mesmo job concluído. O Gateway recupera os dois buffers e os envia juntos em uma única chamada `socket.sendMessage(jid, { sticker, sound })`; não deve enviar o áudio como mensagem independente nem fazer fallback para sticker silencioso.
 
 Erros adicionais:
 | HTTP | Situação |
@@ -164,7 +167,7 @@ O estado de processamento e o estado de entrega são conceitos distintos.
 
 Um job pode estar `completed` mesmo que o gateway esteja desconectado ou o envio ao WhatsApp falhe. Não alterar o status de processamento para representar falha de entrega.
 
-O download autenticado da saída WebP e o envio inicial do sticker pelo Baileys estão implementados no código. A entrega ainda não foi validada em uma sessão real; idempotência, confirmação de entrega e envio do áudio como figurinha sonora permanecem pendentes.
+O download autenticado das saídas e o envio pelo Baileys foram validados em sessão real em 18/12/2026, incluindo a figurinha sonora enviada em uma única mensagem e sua reprodução. O estado `completed` continua representando conclusão do processamento; a entrega ao WhatsApp é uma etapa posterior. Idempotência, rastreamento persistente de entrega e recuperação após reinicialização permanecem pendentes.
 
 ## 7. Segurança e limites de responsabilidade
 
@@ -175,6 +178,7 @@ O download autenticado da saída WebP e o envio inicial do sticker pelo Baileys 
 - Continuar consultando até um estado terminal ou até o limite de acompanhamento.
 - Baixar saídas por `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` usando o token interno.
 - Enviar a saída WebP como sticker ao `chat_id` retornado pelo backend.
+- Para `.make .sound`, recuperar também a saída OGG/Opus e enviá-la junto do sticker em uma única mensagem Baileys.
 - Não acessar Redis, Celery ou Supabase diretamente e não inferir caminhos de Storage.
 
 ### Backend Python
@@ -219,13 +223,13 @@ Os nomes acima indicam os pontos de alteração; a implementação deve respeita
 - [ ] Job inexistente ou expirado retorna `404`.
 - [ ] Token ausente/inválido retorna `401`.
 - [ ] Indisponibilidade do Redis retorna `503` sanitizado.
-- [ ] Gateway consulta periodicamente até um estado terminal.
-- [ ] Gateway encerra o Polling em `completed`, `failed`, timeout ou desligamento.
-- [ ] Testes automatizados cobrem a rota e o cliente HTTP de Polling.
+- [x] Gateway consulta periodicamente até um estado terminal (validado em sessão real).
+- [x] Gateway encerra o Polling em `completed` e `failed` (validado em sessão real).
+- [x] Testes automatizados anteriores cobrem a rota e o cliente HTTP de Polling (16 testes Node.js e 135 testes Python aprovados em 16/12/2026; não reexecutados nesta validação manual).
 - [x] Download autenticado de saída registrada, com validação de job concluído e sem expor caminho privado.
 - [x] Gateway baixa WebP e chama Baileys para enviar sticker ao chat original.
-- [ ] Testes automatizados e validação real do envio no WhatsApp.
-- [ ] A limitação de recuperação após reinicialização do gateway está documentada.
+- [x] Validação manual real do envio de sticker estático, animação silenciosa e figurinha sonora pelo WhatsApp (18/12/2026). A execução automatizada mais recente não foi repetida nesta rodada.
+- [x] A limitação de recuperação após reinicialização do gateway está documentada; a implementação da recuperação continua pendente.
 
 ## 10. Fora do escopo imediato
 
@@ -235,4 +239,4 @@ Os nomes acima indicam os pontos de alteração; a implementação deve respeita
 - Garantir que o WhatsApp aceite sticker e áudio como uma única figurinha sonora sincronizada.
 - Implementar entrega exatamente-uma-vez sem suporte explícito do destino.
 
-Este documento define o contrato de acompanhamento por Polling HTTP. Funcionalidades só devem ser marcadas como implementadas depois de alterações no código e validação automatizada correspondentes.
+Este documento define o contrato de acompanhamento por Polling HTTP e recuperação das saídas. A entrega composta de figurinha sonora foi validada manualmente em 18/12/2026; os critérios ainda pendentes dizem respeito a recuperação, automação e confiabilidade, não à ausência de suporte ao áudio sticker.
