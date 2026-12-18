@@ -105,9 +105,9 @@ def test_process_video_task_persists_sticker_and_optional_audio(monkeypatch):
     def download(obj, dest):
         calls.append(('download', obj))
         Path(dest).write_bytes(b'video')
-    def process(source, kind):
-        calls.append(('process', kind, Path(source).read_bytes()))
-        return type('Result', (), {'sticker_path': sticker, 'audio_path': audio, 'animated': True})()
+    def process(source, kind, *, include_audio=False):
+        calls.append(('process', kind, include_audio, Path(source).read_bytes()))
+        return type('Result', (), {'sticker_path': sticker, 'audio_path': audio if include_audio else None, 'animated': True})()
     def upload(path, job, kind):
         calls.append(('upload', path, job, kind))
         return f'generated/{job}/' + ('sticker.webp' if kind == 'sticker' else 'audio.ogg')
@@ -209,6 +209,66 @@ def test_media_task_marks_context_failed_when_processing_raises(monkeypatch):
         ("job-failed", "processing"),
         ("job-failed", "failed"),
     ]
+
+
+def test_process_video_task_sound_uploads_both_outputs(monkeypatch):
+    sticker = Path("sticker.webp")
+    audio = Path("audio.ogg")
+    calls = []
+
+    monkeypatch.setattr(
+        media,
+        "download_incoming_media",
+        lambda obj, dest: Path(dest).write_bytes(b"video"),
+    )
+
+    def process(source, media_type, *, include_audio=False):
+        calls.append(include_audio)
+        return type("Result", (), {
+            "sticker_path": sticker,
+            "audio_path": audio if include_audio else None,
+            "animated": True,
+        })()
+
+    monkeypatch.setattr(media, "process_media", process)
+    monkeypatch.setattr(
+        media,
+        "upload_generated_media",
+        lambda path, job, kind: f"generated/{job}/" + ("sticker.webp" if kind == "sticker" else "audio.ogg"),
+    )
+
+    result = media.process_video_task.apply(
+        args=["job-sound", "incoming/job-sound/source.bin"],
+        kwargs={"include_audio": True},
+    ).get()
+
+    assert calls == [True]
+    assert result["include_audio"] is True
+    assert result["output_object"] == "generated/job-sound/sticker.webp"
+    assert result["audio_object"] == "generated/job-sound/audio.ogg"
+
+
+def test_process_video_task_sound_fails_if_audio_output_missing(monkeypatch):
+    monkeypatch.setattr(
+        media,
+        "download_incoming_media",
+        lambda obj, dest: Path(dest).write_bytes(b"video"),
+    )
+    monkeypatch.setattr(
+        media,
+        "process_media",
+        lambda *args, **kwargs: type("Result", (), {
+            "sticker_path": Path("sticker.webp"),
+            "audio_path": None,
+            "animated": True,
+        })(),
+    )
+
+    with pytest.raises(ValueError, match="exige áudio válido"):
+        media.process_video_task.apply(
+            args=["job-no-audio", "incoming/job-no-audio/source.bin"],
+            kwargs={"include_audio": True},
+        ).get(propagate=True)
 
 
 def test_process_video_task_sound_uploads_both_outputs(monkeypatch):
