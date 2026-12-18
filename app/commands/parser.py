@@ -2,12 +2,12 @@ from dataclasses import dataclass
 
 
 HELP_TEXT = (
-    "Comandos do PySticker Bot:\\n"
-    "• .make — cria figurinha estática a partir de uma imagem.\\n"
-    "• .make .silent — cria figurinha animada sem áudio a partir de um vídeo.\\n"
-    "• .make .sound — cria figurinha sonora a partir de um vídeo com áudio.\\n"
-    "• .make .clean — remove o fundo de uma imagem antes de criar a figurinha.\\n"
-    "• .help — mostra esta ajuda.\\n\\n"
+    "Comandos do PySticker Bot:\n"
+    "• .make — cria figurinha estática a partir de uma imagem.\n"
+    "• .make .silent — cria figurinha animada sem áudio a partir de um vídeo.\n"
+    "• .make .sound — cria figurinha sonora a partir de um vídeo com áudio.\n"
+    "• .make .clean — remove o fundo de uma imagem antes de criar a figurinha.\n"
+    "• .help — mostra esta ajuda.\n\n"
     "Envie o comando na legenda da mídia ou responda à mensagem de imagem/vídeo."
 )
 
