@@ -2,17 +2,18 @@
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
-O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do WhatsApp por QR Code, recebe mídias e encaminha solicitações autenticadas para `POST /internal/v1/media`. Em 16/12/2026, o fluxo foi validado com uma imagem real: recebimento pelo Baileys, processamento assíncrono pela API Python/Celery, armazenamento no Supabase, acompanhamento por Polling HTTP, download autenticado do WebP e envio da figurinha ao chat de origem. Em 17/12/2026, um teste real com vídeo confirmou que o worker também gera e armazena `sticker.webp` e `audio.ogg` no mesmo job; a entrega desses dois artefatos como uma única figurinha sonora pelo WhatsApp ainda está pendente. A integração anterior com a WhatsApp Cloud API permanece no código como implementação legada.
+O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do WhatsApp por QR Code, recebe mídias e encaminha solicitações autenticadas para `POST /internal/v1/media`. Em 18/12/2026, seis cenários manuais foram aprovados por uma participante externa em sessão real do WhatsApp: sticker estático, remoção de fundo, animação silenciosa, figurinha sonora com sticker e áudio em uma única mensagem, rejeição de vídeo sem áudio no modo `.sound` e descarte de mídias sem comando. Os registros dos terminais Node.js, FastAPI e Celery confirmam o processamento e a entrega. A integração anterior com a WhatsApp Cloud API permanece no código como implementação legada.
 
 ## Comandos
 
-O Gateway exige `.make` explícito na legenda da própria mídia e só processa mensagens de grupos cadastrados em `AUTHORIZED_GROUPS`. Sem grupo autorizado ou sem comando explícito, a mídia é ignorada antes do download e do HTTP. O suporte a comandos enviados como resposta a outra mensagem ainda está pendente. Os comandos `.make silent` e `.make sound` também ainda não são aceitos pelo endpoint interno atual.
+O Gateway exige um comando explícito na legenda da própria mídia e só processa mensagens de grupos cadastrados em `AUTHORIZED_GROUPS`. Sem grupo autorizado ou sem comando válido, a mídia é ignorada antes do download e de qualquer chamada HTTP.
 
-- `.make` — comando padrão; a entrega automática de áudio em vídeos é o comportamento desejado, mas ainda não está implementada no Gateway.
-- `.make silent` — deverá entregar a animação sem áudio; interpretação do modificador ainda pendente.
-- `.make sound` — deverá solicitar explicitamente a entrega de áudio; interpretação do modificador ainda pendente.
-- `.make clean` — tenta remover o fundo antes de criar uma figurinha de imagem.
-- `.help` — mostra a ajuda.
+- `.make` — recebe uma imagem e gera um sticker WebP estático.
+- `.make .clean` — recebe uma imagem e gera um sticker WebP com remoção de fundo.
+- `.make .silent` — recebe um vídeo MP4 e gera um sticker WebP animado sem áudio.
+- `.make .sound` — recebe um vídeo MP4 com faixa de áudio válida e envia sticker animado e áudio como uma única figurinha sonora Baileys.
+
+As opções são mutuamente exclusivas e usam a sintaxe canônica com ponto. Combinações incompatíveis são rejeitadas. Comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado.
 
 ## Processamento de mídia
 
@@ -23,7 +24,7 @@ O Gateway exige `.make` explícito na legenda da própria mídia e só processa 
 | Áudio de vídeo   | FFmpeg, extração e conversão para Opus   | Áudio OGG/Opus mono                          |
 | Remoção de fundo | rembg (opcional)                         | Imagem com transparência                     |
 
-O pipeline Python processa imagens, vídeos e áudios. O processamento de vídeo pode gerar uma animação WebP e extrair uma faixa de áudio OGG/Opus, mas a associação desses dois arquivos em uma única **figurinha sonora** e sua entrega como mensagem especial do WhatsApp ainda não foram implementadas nem validadas.
+O pipeline Python processa imagens e vídeos. No modo `.make .sound`, gera uma animação WebP e extrai/normaliza o áudio para OGG/Opus; o Gateway Baileys recupera os dois artefatos e os envia juntos em uma única chamada `socket.sendMessage(jid, { sticker, sound })`. A entrega e a reprodução foram confirmadas manualmente em sessão real do WhatsApp em 18/12/2026.
 
 ## Integração com o WhatsApp
 
@@ -52,7 +53,7 @@ O contexto de cada solicitação deve carregar identificadores como `job_id`, `c
 5. O gateway consulta o estado por Polling HTTP e, ao receber `completed`, solicita a saída por endpoint interno autenticado.
 6. Python valida a saída, recupera o arquivo do bucket privado e transmite os bytes ao gateway.
 7. O gateway envia o WebP como sticker ao mesmo chat de origem usando Baileys.
-8. O envio de áudio junto da animação como uma única figurinha sonora não faz parte do fluxo validado e permanece pendente.
+8. Para `.make .sound`, o Gateway recupera também a saída `audio` e envia sticker e som juntos em uma única mensagem Baileys; esse comportamento foi validado em sessão real em 18/12/2026.
 
 ### Sessão e segurança
 
@@ -87,10 +88,10 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, tarefas de imagem/áudio/vídeo e entrada compartilhada `media_intake.py` implementados. O fluxo Baileys → API Python → Celery/Redis → Supabase → Polling HTTP → download autenticado → envio de sticker WebP estático ao chat de origem foi validado em sessão real em 16/12/2026. Permanecem pendentes a expiração automática de `pending-media`, o Teste 5 (> 15 MB), a recuperação após reinício dos serviços e a entrega da figurinha sonora. |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, contratos internos, gateway Baileys e processamento de imagem/vídeo/áudio implementados. Os seis cenários manuais de integração WhatsApp foram aprovados em 18/12/2026, incluindo envio e reprodução da figurinha sonora. Permanecem pendentes a expiração automática de `pending-media`, o Teste 5 (> 15 MB), a recuperação após reinício dos serviços e outras melhorias de confiabilidade. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
 
-**Estado técnico atual:** os testes de processamento via Postman comprovaram imagem, áudio OGG/Opus e vídeo MP4 com Redis Cloud, Celery e Supabase Storage. Separadamente, em 16/12/2026, o fluxo real do gateway Baileys foi validado para uma imagem estática, incluindo recebimento, HTTP 202, processamento pelo worker, Polling HTTP até `completed`, download autenticado do `sticker.webp` e envio ao chat de origem. Na validação posterior, `npm test` passou com **16 testes** e `python -m pytest -q tests` passou com **135 testes**. Os registros detalhados dos testes anteriores permanecem abaixo como histórico; eles não devem ser interpretados como o estado atual da integração. O webhook da WhatsApp Cloud API permanece como implementação legada e não faz parte do fluxo Baileys validado.
+**Estado técnico atual:** os testes anteriores via Postman comprovaram o processamento isolado de imagem, áudio OGG/Opus e vídeo MP4. Em 18/12/2026, seis testes manuais realizados por uma participante externa validaram a integração real pelo WhatsApp: `.make`, `.make .clean`, `.make .silent`, `.make .sound` com áudio, `.make .sound` sem áudio e mídia sem comando. A figurinha sonora foi enviada em uma única mensagem e sua reprodução foi confirmada. As suítes automatizadas registradas anteriormente passaram com `npm test` (**16 testes**) e `python -m pytest -q tests` (**135 testes**) em 16/12/2026; esses números não representam uma nova execução em 18/12. Os registros anteriores permanecem abaixo como histórico. O webhook da WhatsApp Cloud API permanece como implementação legada e não faz parte do fluxo Baileys validado.
 
 ### Backlog consolidado
 
@@ -118,16 +119,17 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
 - [x] Implementar allowlist de grupos por `AUTHORIZED_GROUPS` com política default deny; grupos fora da lista são ignorados antes do download e do HTTP (18/12/2026).
 - [x] Exigir `.make` explícito na legenda; remover o fallback que convertia qualquer mídia em `.make` (18/12/2026).
-- [ ] Criar/configurar o grupo `PyStickerBot Grupo`, cadastrar seu JID em `AUTHORIZED_GROUPS` e validar em sessão real que outros grupos e mídias sem comando não geram download, HTTP ou job.
+- [ ] Validar em sessão real que grupos fora de `AUTHORIZED_GROUPS` não geram download, HTTP ou job.
+- [x] Validar em sessão real que imagens e vídeos sem comando são ignorados, sem registro no Gateway, requisição à API Python ou tarefa Celery (18/12/2026).
 
 #### Prioridade 3 — Concluir o processamento e a entrega
 
 - [x] Implementar consulta autenticada de estado do job por Polling HTTP (`GET /internal/v1/jobs/{job_id}`), com metadados públicos das saídas e sem exposição de caminhos privados do Storage.
 - [x] Fazer o gateway recuperar a saída WebP registrada no job por endpoint interno autenticado e enviar a figurinha estática ao chat de origem (validado em sessão real em 16/12/2026).
-- [x] Criar POC isolada no Gateway usando a API nativa `socket.sendMessage(jid, { sticker, sound })`; testes automatizados verificam que os dois buffers são enviados juntos em uma única chamada. A POC manual ainda precisa ser executada em uma sessão real.
-- [ ] Executar a POC com WebP animado e OGG/Opus reais e confirmar no cliente WhatsApp que o áudio está associado à figurinha, sem mensagem separada. Depois, integrar o envio composto ao fluxo principal.
+- [x] Criar e testar o adaptador de envio composto no Gateway usando a API nativa `socket.sendMessage(jid, { sticker, sound })`.
+- [x] Executar o envio com WebP animado e OGG/Opus reais em sessão WhatsApp; confirmar que o áudio está associado à figurinha, sem mensagem separada, e integrar o envio ao fluxo principal (18/12/2026).
 - [ ] Diferenciar os estados `processed` e `delivered`, tratando falhas de entrega sem reportar sucesso prematuramente.
-- [ ] Validar o fluxo ponta a ponta com imagem, áudio e vídeo, incluindo a figurinha sonora.
+- [x] Validar o fluxo ponta a ponta com imagem, vídeo silencioso, vídeo com áudio e remoção de fundo, incluindo a figurinha sonora (seis cenários manuais aprovados em 18/12/2026).
 - [ ] Testar concorrência entre chats/usuários, eventos duplicados, reinicializações e falhas em cada etapa.
 - [x] Executar as suítes automatizadas após a integração: Gateway Node.js **16 passed** e backend Python **135 passed** (16/12/2026).
 - [ ] Remover a integração e as configurações da WhatsApp Cloud API somente depois que a migração Baileys estiver validada.
@@ -1055,3 +1057,25 @@ Em 17/12/2026, foi adicionada uma POC isolada no Gateway, sem modificar o fluxo 
 A POC utiliza a API nativa do Baileys 7.2.3, `socket.sendMessage(chatJid, { sticker, sound })`. O helper oficial associa o áudio ao sticker e monta a mensagem composta. O caminho nativo não exige construir manualmente o protobuf nem inserir `sound-sha256` no EXIF. O Baileys valida áudio OGG/Opus ou MP4/M4A, tamanho máximo de 1.000.000 bytes e duração máxima de 30 segundos.
 
 **Estado desta entrega:** código e testes de contrato adicionados à `master`; ainda não executados localmente nem enviados a uma sessão real. Portanto, a POC não comprova ainda a reprodução da figurinha sonora no WhatsApp. Consulte as instruções e variáveis de ambiente em [gateway/README.md](gateway/README.md).
+
+## Validação manual ponta a ponta pelo WhatsApp — 18/12/2026
+
+**Resultado: 6/6 cenários aprovados.** A validação foi executada por uma participante externa usando o bot em uma sessão real do WhatsApp, com Gateway Node.js, FastAPI, Redis Cloud, Celery 5.7.0 e Supabase Storage ativos.
+
+| # | Cenário | Evidência técnica | Resultado |
+| --- | --- | --- | --- |
+| 1 | `.make` com imagem | Job `f847bfb77430435fb39e35592c5ef6fa`; `process_image` gerou `sticker.webp`, com `clean: false`; Gateway enviou o sticker ao chat de origem. | PASS |
+| 2 | `.make .clean` com imagem | Job `7159fd6f6668489e8c5ed06af78b1b10`; `process_image` gerou `sticker.webp`, com `clean: true`; Gateway enviou o sticker. | PASS |
+| 3 | `.make .silent` com vídeo | Job `462f731585934f068640e675767c0c30`; `process_video` retornou `animated: true`, `audio_object: null` e `include_audio: false`; Gateway enviou a animação sem som. | PASS |
+| 4 | `.make .sound` com vídeo com áudio | Job `c2b44ce522c34a7695b130df1acc3960`; worker gerou `sticker.webp` e `audio.ogg`, com `include_audio: true`; Gateway registrou `Figurinha sonora enviada em uma única mensagem.`; reprodução confirmada pela participante. | PASS |
+| 5 | `.make .sound` com vídeo sem áudio | Job `4a0e7c9b3a8146a495c086214b80a08a`; pipeline lançou `ValueError: .make .sound exige um vídeo com faixa de áudio válida.`; Gateway registrou falha e não enviou sticker silencioso como fallback. | PASS |
+| 6 | Imagem e vídeo sem comando | A participante enviou as mídias sem comando; o Gateway não registrou recebimento, não chamou a API Python e não publicou tarefa Celery. A ausência de logs é o comportamento esperado para o descarte local. | PASS |
+
+### Evidências complementares dos terminais
+
+- **Celery:** worker 5.7.0 conectado ao Redis Cloud; tarefas `process_image` e `process_video` concluídas com `succeeded` nos quatro cenários válidos. O cenário sem áudio terminou com falha explícita, conforme esperado.
+- **Gateway Node.js:** conexão Baileys estabelecida; logs registram os quatro jobs válidos, a entrega dos stickers e a entrega conjunta `stickerOutputId: "sticker"` + `soundOutputId: "audio"` em uma única mensagem. No cenário sem áudio, o Gateway registrou `O processamento da mídia falhou.`.
+- **FastAPI:** recebeu `POST /internal/v1/media` com HTTP 202, acompanhou os jobs por `GET /internal/v1/jobs/{job_id}` com HTTP 200 e entregou as saídas pelos endpoints autenticados. No teste sem comando não houve requisição, conforme esperado.
+- **Armazenamento:** os artefatos válidos foram enviados ao bucket privado `pysticker-media` sob `generated/<job_id>/`.
+
+**Limites desta validação:** os seis cenários comprovam o comportamento funcional observado em uma sessão real. Não substituem testes de concorrência, idempotência, recuperação após reinicialização, expiração de contexto, teste de upload acima de 15 MB ou validação de grupos não autorizados. Nenhuma nova execução de `npm test` ou `pytest` foi registrada nesta rodada manual.
