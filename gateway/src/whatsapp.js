@@ -55,7 +55,7 @@ export async function startWhatsAppGateway(config, logger) {
       return;
     }
 
-    if (!isCompatibleCommand(command.trim().toLowerCase().replace(/\\s+/g, ' '), media.mediaType)) {
+    if (!isCompatibleCommand(command.trim().toLowerCase().replace(/\s+/g, ' '), media.mediaType)) {
       logger.warn(
         { messageId: origin.messageId, command, mediaType: media.mediaType },
         'Comando ignorado: combinação de comando e mídia incompatível.',
@@ -107,7 +107,7 @@ export async function startWhatsAppGateway(config, logger) {
       chatId: origin.chatId,
       senderId: origin.senderId,
       messageId: origin.messageId,
-      command: command.trim().toLowerCase().replace(/\\s+/g, ' '),
+      command: command.trim().toLowerCase().replace(/\s+/g, ' '),
     });
 
     logger.info(
