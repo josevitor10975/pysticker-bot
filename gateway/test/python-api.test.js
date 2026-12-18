@@ -158,3 +158,43 @@ test('propaga erro HTTP ao baixar a saída', async (t) => {
     /HTTP 404/,
   );
 });
+
+
+test('baixa áudio OGG/Opus quando o output esperado é audio/ogg', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async () => new Response(new Uint8Array([79, 103, 103, 83]), {
+    status: 200,
+    headers: { 'content-type': 'audio/ogg' },
+  });
+
+  const result = await downloadJobOutput({
+    config,
+    jobId: 'job-sound',
+    outputId: 'audio',
+    expectedMimeType: 'audio/ogg',
+  });
+
+  assert.deepEqual([...result], [79, 103, 103, 83]);
+});
+
+test('rejeita áudio se o endpoint retornar MIME diferente de audio/ogg', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async () => new Response('not audio', {
+    status: 200,
+    headers: { 'content-type': 'image/webp' },
+  });
+
+  await assert.rejects(
+    downloadJobOutput({
+      config,
+      jobId: 'job-sound',
+      outputId: 'audio',
+      expectedMimeType: 'audio/ogg',
+    }),
+    /esperado: audio\/ogg/,
+  );
+});
