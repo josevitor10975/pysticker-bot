@@ -39,7 +39,6 @@ def _patch_storage(monkeypatch, uploaded=None, cleaned=None):
         ("sample.png", "image/png", "image", "process_image_task"),
         ("sample.webp", "image/webp", "image", "process_image_task"),
         ("sample.gif", "image/gif", "image", "process_image_task"),
-        ("voice.ogg", "audio/ogg", "audio", "process_audio_task"),
         ("clip.mp4", "video/mp4", "video", "process_video_task"),
     ],
 )
@@ -57,19 +56,20 @@ def test_enqueue_media_uploads_and_dispatches_the_matching_task(
 
     monkeypatch.setattr(getattr(media_intake, task_name), "delay", delay)
 
-    result = media_intake.enqueue_media(path, filename, content_type)
+    command = ".make .silent" if media_type == "video" else ".make"
+    result = media_intake.enqueue_media(path, filename, content_type, command)
 
     assert result["status"] == "queued"
     assert result["task_id"] == "celery-task-123"
     assert result["media_type"] == media_type
-    assert result["command"] == ".make"
+    assert result["command"] == command
     assert result["size_bytes"] == len(b"media-bytes")
     assert result["storage_objects_preserved"] is True
     assert result["input_object"].startswith(f"incoming/{result['job_id']}/")
     assert len(uploaded) == 1
     assert uploaded[0]["path"] == path
     assert uploaded[0]["content_type"] == content_type
-    expected_kwargs = {"clean": False} if media_type == "image" else {}
+    expected_kwargs = {"clean": False} if media_type == "image" else {"include_audio": False}
     assert task_calls == [(result["job_id"], result["input_object"], expected_kwargs)]
     assert cleaned == []
 
@@ -86,7 +86,7 @@ def test_enqueue_image_clean_passes_background_removal_option(tmp_path, monkeypa
         ) or SimpleNamespace(id="image-clean-task"),
     )
 
-    result = media_intake.enqueue_media(path, "sample.png", "image/png", ".make clean")
+    result = media_intake.enqueue_media(path, "sample.png", "image/png", ".make .clean")
 
     assert result["command"] == ".make clean"
     assert task_calls == [(result["job_id"], result["input_object"], True)]
@@ -312,3 +312,31 @@ def test_enqueue_media_deletes_context_when_task_publish_fails(tmp_path, monkeyp
     assert len(uploaded) == 1
     assert deleted == [uploaded[0]["job_id"]]
     assert cleaned == [[f"incoming/{uploaded[0]['job_id']}/{uploaded[0]['media_id']}.bin"]]
+
+    
+def test_enqueue_video_sound_passes_explicit_audio_option(tmp_path, monkeypatch):
+    path = _make_file(tmp_path, "clip.mp4")
+    _patch_storage(monkeypatch)
+    calls = []
+    monkeypatch.setattr(
+        media_intake.process_video_task,
+        "delay",
+        lambda job_id, input_object, **kwargs: calls.append(kwargs)
+        or SimpleNamespace(id="video-sound-task"),
+    )
+
+    result = media_intake.enqueue_media(path, "clip.mp4", "video/mp4", ".make .sound")
+
+    assert result["command"] == ".make .sound"
+    assert calls == [{"include_audio": True}]
+
+
+def test_enqueue_media_rejects_standalone_audio_before_upload(tmp_path, monkeypatch):
+    path = _make_file(tmp_path, "voice.ogg")
+    uploaded, _ = _patch_storage(monkeypatch)
+
+    with pytest.raises(media_intake.MediaIntakeError) as exc_info:
+        media_intake.enqueue_media(path, "voice.ogg", "audio/ogg", ".make .sound")
+
+    assert exc_info.value.status_code == 415
+    assert uploaded == []
