@@ -29,6 +29,24 @@ npm start
 
 Na primeira conexão, leia o QR Code exibido no terminal usando o WhatsApp do número dedicado ao bot. A sessão será armazenada no diretório definido por `BAILEYS_AUTH_DIR` (padrão: `.auth`) para reutilização nas próximas execuções.
 
+## Localizar o JID de um grupo
+
+Para listar os grupos dos quais a conta conectada participa e localizar o grupo configurado em `TARGET_GROUP_NAME`, pare o Gateway principal (`Ctrl+C`) e execute:
+
+```powershell
+npm run groups:list
+```
+
+O utilitário `src/scripts/list-groups.js` reutiliza a sessão definida em `BAILEYS_AUTH_DIR` (padrão `.auth`), chama `groupFetchAllParticipating()` e imprime cada nome com seu JID. Por padrão, procura o nome exato `PyStickerBot Grupo`; altere `TARGET_GROUP_NAME` no `.env` se necessário. Se houver exatamente uma correspondência, o JID é destacado. Se não houver correspondência ou o nome não for único, o utilitário informa o problema em vez de escolher um grupo arbitrariamente.
+
+Copie o JID retornado para `AUTHORIZED_GROUPS` no mesmo `.env`:
+
+```env
+AUTHORIZED_GROUPS=120363000000000000@g.us
+```
+
+O JID acima é apenas ilustrativo. A conta autenticada precisa participar do grupo para que ele apareça na listagem. A pasta `.auth` contém credenciais privadas e não deve ser versionada nem compartilhada. Execute o utilitário com o Gateway parado para evitar duas conexões simultâneas usando a mesma sessão.
+
 ## Fluxo implementado
 
 1. Baileys recebe eventos da conta conectada; o Gateway só considera mensagens cujo `remoteJid` esteja em `AUTHORIZED_GROUPS`.
