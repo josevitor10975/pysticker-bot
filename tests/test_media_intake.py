@@ -88,7 +88,7 @@ def test_enqueue_image_clean_passes_background_removal_option(tmp_path, monkeypa
 
     result = media_intake.enqueue_media(path, "sample.png", "image/png", ".make .clean")
 
-    assert result["command"] == ".make clean"
+    assert result["command"] == ".make .clean"
     assert task_calls == [(result["job_id"], result["input_object"], True)]
 
 
@@ -100,9 +100,13 @@ def test_enqueue_image_clean_passes_background_removal_option(tmp_path, monkeypa
         ("voice.mp3", "audio/ogg", ".make", 415),
         ("clip.mov", "video/mp4", ".make", 415),
         ("sample.png", "image/png", ".unknown", 400),
-        ("voice.ogg", "audio/ogg", ".make clean", 400),
+        ("sample.png", "image/png", ".make clean", 400),
         ("clip.mp4", "video/mp4", ".make clean", 400),
         ("sample.png", "image/png", ".help", 400),
+        ("clip.mp4", "video/mp4", ".make .clean", 400),
+        ("clip.mp4", "video/mp4", ".make sound", 400),
+        ("sample.png", "image/png", ".make .sound", 400),
+        ("sample.png", "image/png", ".make .silent", 400),
     ],
 )
 def test_enqueue_media_rejects_invalid_input_before_upload(
