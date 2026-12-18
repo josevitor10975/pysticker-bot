@@ -65,7 +65,7 @@ export function extractMedia(messageContent) {
 
 export function resolveCommand(caption) {
   const value = caption?.trim();
-  if (!value || !/^\\.make(?:\\s|$)/i.test(value)) return null;
+  if (!value || !/^\.make(?:\s|$)/i.test(value)) return null;
   return value;
 }
 
