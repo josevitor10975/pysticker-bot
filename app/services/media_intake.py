@@ -5,7 +5,7 @@ from uuid import uuid4
 from app.commands.parser import CommandParseError, MakeCommand, parse_command
 from app.config import settings
 from app.services.storage_service import cleanup_job_files, upload_incoming_media
-from app.tasks.media import process_audio_task, process_image_task, process_video_task
+from app.tasks.media import process_image_task, process_video_task
 
 logger = logging.getLogger(__name__)
 
@@ -28,15 +28,23 @@ class MediaIntakeError(Exception):
 
 
 def _validate_command_media(command: MakeCommand, media_type: str) -> None:
-    if command.remove_background and media_type != "image":
-        raise MediaIntakeError(".make .clean funciona somente com imagens.", 400)
-    if command.silent and media_type != "video":
-        raise MediaIntakeError(".make .silent funciona somente com vídeos MP4.", 400)
-    if command.include_audio and media_type != "video":
-        raise MediaIntakeError(".make .sound funciona somente com vídeos MP4.", 400)
-    if not command.silent and not command.remove_background and not command.include_audio:
+    if command.remove_background:
         if media_type != "image":
-            raise MediaIntakeError(".make aceita somente imagens. Para vídeos, use .make .silent ou .make .sound.", 400)
+            raise MediaIntakeError(".make .clean funciona somente com imagens.", 400)
+        return
+    if command.silent:
+        if media_type != "video":
+            raise MediaIntakeError(".make .silent funciona somente com vídeos MP4.", 400)
+        return
+    if command.include_audio:
+        if media_type != "video":
+            raise MediaIntakeError(".make .sound funciona somente com vídeos MP4.", 400)
+        return
+    if media_type != "image":
+        raise MediaIntakeError(
+            ".make aceita somente imagens. Para vídeos, use .make .silent ou .make .sound.",
+            400,
+        )
 
 
 def enqueue_media(
@@ -48,7 +56,7 @@ def enqueue_media(
 ) -> dict:
     """Validate, store and enqueue media without depending on an HTTP transport."""
     source_path = Path(local_path)
-    normalized_type = (content_type or "").lower()
+    normalized_type = (content_type or "").split(";", 1)[0].strip().lower()
     media_definition = ALLOWED_MEDIA.get(normalized_type)
     if media_definition is None:
         raise MediaIntakeError(
@@ -59,7 +67,10 @@ def enqueue_media(
     media_type, allowed_suffixes = media_definition
     suffix = Path(filename or "").suffix.lower()
     if suffix not in allowed_suffixes:
-        raise MediaIntakeError("Extensão de arquivo incompatível com o tipo de mídia enviado.", 415)
+        raise MediaIntakeError(
+            "Extensão de arquivo incompatível com o tipo de mídia enviado.",
+            415,
+        )
 
     try:
         parsed_command = parse_command(command)
@@ -67,7 +78,10 @@ def enqueue_media(
         raise MediaIntakeError(str(exc), 400) from exc
 
     if not isinstance(parsed_command, MakeCommand):
-        raise MediaIntakeError("Comando inválido. Use .make, .make .silent, .make .sound ou .make .clean.", 400)
+        raise MediaIntakeError(
+            "Comando inválido. Use .make, .make .silent, .make .sound ou .make .clean.",
+            400,
+        )
     _validate_command_media(parsed_command, media_type)
 
     if not source_path.is_file() or source_path.stat().st_size == 0:
@@ -76,11 +90,14 @@ def enqueue_media(
     size_bytes = source_path.stat().st_size
     max_bytes = settings.max_upload_mb * 1024 * 1024
     if size_bytes > max_bytes:
-        raise MediaIntakeError(f"Arquivo excede o limite de {settings.max_upload_mb} MB.", 413)
+        raise MediaIntakeError(
+            f"Arquivo excede o limite de {settings.max_upload_mb} MB.", 413
+        )
 
     job_id = uuid4().hex
     media_id = uuid4().hex
     uploaded_objects: list[str] = []
+    context_saved = False
 
     try:
         incoming_object = upload_incoming_media(
@@ -88,23 +105,30 @@ def enqueue_media(
         )
         uploaded_objects.append(incoming_object)
 
-        context_saved = False
         if origin_context is not None:
             from app.services.job_context_store import save_job_context
-            save_job_context(job_id, {
-                **origin_context,
-                "media_type": media_type,
-                "command": command.strip().lower(),
-            })
+
+            save_job_context(
+                job_id,
+                {
+                    **origin_context,
+                    "media_type": media_type,
+                    "command": command.strip().lower(),
+                },
+            )
             context_saved = True
 
         if media_type == "image":
             async_result = process_image_task.delay(
-                job_id, incoming_object, clean=parsed_command.remove_background
+                job_id,
+                incoming_object,
+                clean=parsed_command.remove_background,
             )
         else:
             async_result = process_video_task.delay(
-                job_id, incoming_object, include_audio=parsed_command.include_audio
+                job_id,
+                incoming_object,
+                include_audio=parsed_command.include_audio,
             )
 
         return {
@@ -119,9 +143,10 @@ def enqueue_media(
             "storage_objects_preserved": True,
         }
     except Exception as exc:
-        if locals().get("context_saved", False):
+        if context_saved:
             try:
                 from app.services.job_context_store import delete_job_context
+
                 delete_job_context(job_id)
             except Exception:
                 logger.exception("Could not remove job context for failed job %s", job_id)
@@ -131,4 +156,6 @@ def enqueue_media(
             except Exception:
                 logger.exception("Could not clean up failed media intake job %s", job_id)
         logger.exception("Could not enqueue media intake job %s", job_id)
-        raise MediaIntakeError("Não foi possível enfileirar a mídia para processamento.", 503) from exc
+        raise MediaIntakeError(
+            "Não foi possível enfileirar a mídia para processamento.", 503
+        ) from exc
