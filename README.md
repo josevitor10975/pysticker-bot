@@ -114,7 +114,7 @@ Esta seção reúne as tarefas que ainda precisam ser realizadas. Ela funciona c
 - [x] Adicionar testes unitários para extração de mídia, comandos e metadados do WhatsApp.
 - [x] Executar `npm test` localmente: suíte aprovada (**16 passed, 0 failed** em 16/12/2026). A execução real do Gateway com a sessão Baileys também foi concluída.
 - [ ] Revisar os scripts de instalação bloqueados pelo npm (`@whiskeysockets/baileys` e `protobufjs`), aprovar somente se necessário e repetir a instalação/testes.
-- [ ] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python.
+- [x] Configurar o mesmo `INTERNAL_API_TOKEN` no gateway e no backend Python e comprovar chamadas autenticadas reais do Gateway à API (HTTP 202; 16–18/12/2026).
 - [x] Conectar uma sessão real do WhatsApp por QR Code e comprovar o recebimento de uma imagem até o HTTP 202 da API, com `job_id`, contexto associado, tarefa consumida pelo Celery e conclusão acompanhada pelo gateway via Polling HTTP (`completed`) em 16/12/2026.
 - [ ] Validar o limite de upload e os tipos de mídia em uma execução real do gateway.
 - [x] Implementar allowlist de grupos por `AUTHORIZED_GROUPS` com política default deny; grupos fora da lista são ignorados antes do download e do HTTP (18/12/2026).
@@ -419,8 +419,8 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Manter credenciais e arquivos de autenticação fora do Git.
 - [x] Adicionar testes unitários para extração de mídia e metadados.
 - [x] Instalar as dependências e executar os testes unitários locais: **8 passed, 0 failed** em 16/12/2026. O npm bloqueou os scripts de instalação de `@whiskeysockets/baileys` e `protobufjs`; a revisão/aprovação desses scripts permanece pendente.
-- [ ] Validar a conexão por QR Code com uma sessão real do WhatsApp.
-- [ ] Validar o recebimento de uma mídia real pelo gateway.
+- [x] Validar a conexão por QR Code com uma sessão real do WhatsApp e autenticar a conta Baileys (confirmado em 16/12/2026).
+- [x] Validar o recebimento de mídias reais pelo gateway em sessão WhatsApp (imagem, vídeo e áudio; confirmação ponta a ponta em 16–18/12/2026).
 
 **Limites da primeira versão:** o comando é lido da legenda da mídia; comandos enviados como resposta a outra mensagem e os modos `.make silent` / `.make sound` ainda não foram integrados ao gateway.
 
@@ -438,8 +438,8 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Retornar HTTP 202 ao gateway com `job_id` e confirmação de enfileiramento.
 - [x] Manter o processamento pesado fora do ciclo da requisição.
 - [x] Manter `POST /dev/test-media` como caminho independente de diagnóstico.
-- [ ] Configurar o token compartilhado e comprovar uma chamada real originada pelo gateway.
-- [ ] Confirmar, nessa execução, o contexto no Redis e o consumo da tarefa pelo Celery a partir de uma mídia recebida no WhatsApp.
+- [x] Configurar o token compartilhado e comprovar uma chamada real originada pelo gateway (HTTP 202; 16/12/2026).
+- [x] Confirmar, nessa execução, o contexto no Redis e o consumo da tarefa pelo Celery a partir de mídia recebida no WhatsApp; conclusão acompanhada pelo Gateway via Polling HTTP (16/12/2026).
 
 **Critério de conclusão:** a implementação do endpoint e do cliente está concluída, mas a integração operacional ponta a ponta ainda depende da validação local com uma sessão real do WhatsApp.
 
@@ -468,8 +468,8 @@ A conclusão de uma tarefa Celery não significa que a figurinha foi entregue. P
 **Passo 7 de 7 — Comprovar o comportamento real**
 
 - [ ] Executar o fluxo completo: WhatsApp → Baileys → FastAPI → Supabase → Celery/Redis → worker → callback → Baileys → WhatsApp.
-- [ ] Validar imagem, áudio e vídeo, incluindo WebP animado e áudio extraído.
-- [ ] Validar o envio no mesmo chat e a associação ao remetente/mensagem de origem.
+- [x] Validar imagem, áudio e vídeo, incluindo WebP animado e áudio extraído; seis cenários manuais aprovados em sessão real do WhatsApp (18/12/2026).
+- [x] Validar o envio no mesmo chat de origem, incluindo a figurinha sonora em uma única mensagem (18/12/2026).
 - [ ] Testar solicitações simultâneas de diferentes usuários e conversas.
 - [ ] Testar eventos duplicados e garantir que não criem jobs ou envios duplicados.
 - [ ] Testar reinicializações da API, worker e gateway durante o ciclo de vida de um job.
