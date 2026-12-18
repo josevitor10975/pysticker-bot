@@ -65,8 +65,17 @@ export function extractMedia(messageContent) {
 
 export function resolveCommand(caption) {
   const value = caption?.trim();
-  if (value && /^\.make(?:\s|$)/i.test(value)) return value;
-  return '.make';
+  if (!value || !/^\\.make(?:\\s|$)/i.test(value)) return null;
+  return value;
+}
+
+export function isAuthorizedGroup(chatId, authorizedGroups) {
+  return (
+    typeof chatId === 'string' &&
+    chatId.endsWith('@g.us') &&
+    authorizedGroups instanceof Set &&
+    authorizedGroups.has(chatId)
+  );
 }
 
 export function getOriginMetadata(message) {
