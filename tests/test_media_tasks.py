@@ -272,9 +272,10 @@ def test_process_video_task_sound_fails_if_audio_output_missing(monkeypatch):
         ).get(propagate=True)
 
 
-def test_process_video_task_sound_uploads_both_outputs(monkeypatch):
+def test_process_video_task_sound_uploads_both_outputs(monkeypatch, tmp_path):
     sticker = Path("sticker.webp")
-    audio = Path("audio.ogg")
+    audio = tmp_path / "audio.ogg"
+    audio.write_bytes(b"opus")
     calls = []
 
     monkeypatch.setattr(
