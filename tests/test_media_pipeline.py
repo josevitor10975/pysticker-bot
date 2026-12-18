@@ -87,5 +87,5 @@ def test_clean_is_rejected_for_video(tmp_path):
 def test_audio_option_is_rejected_for_image(tmp_path):
     source = tmp_path / "source.png"
     source.write_bytes(b"image")
-    with pytest.raises(ValueError, match="somente para vídeos"):
+    with pytest.raises(ValueError, match="só pode ser solicitado para vídeos"):
         media_pipeline.process_media(source, "image", include_audio=True)

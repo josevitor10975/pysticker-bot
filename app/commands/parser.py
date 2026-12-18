@@ -31,8 +31,12 @@ def parse_command(text: str) -> MakeCommand | str | None:
         return None
 
     parts = normalized.split()
-    if parts[0] != ".make":
+    if not parts[0].startswith(".make"):
         return None
+    if parts[0] != ".make":
+        raise CommandParseError(
+            "Opção inválida. Use .make, .make .silent, .make .sound ou .make .clean."
+        )
     if len(parts) == 1:
         return MakeCommand()
 

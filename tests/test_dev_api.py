@@ -40,50 +40,30 @@ def test_dev_route_uploads_and_enqueues_image(monkeypatch):
     response = client.post(
         "/dev/test-media",
         files={"file": ("sample.png", b"image-bytes", "image/png")},
-        data={"command": ".make clean"},
+        data={"command": ".make .clean"},
     )
 
     assert response.status_code == 202
     payload = response.json()
     assert payload["media_type"] == "image"
     assert payload["task_id"] == "celery-image-123"
-    assert payload["command"] == ".make clean"
+    assert payload["command"] == ".make .clean"
     assert calls[0] == ("upload", b"image-bytes", "image/png")
     assert calls[1] == ("image_task", payload["job_id"], payload["input_object"], True)
     assert not any(call[0] == "cleanup" for call in calls)
 
 
-def test_dev_route_uploads_and_enqueues_ogg_audio(monkeypatch):
+def test_dev_route_rejects_standalone_ogg_audio(monkeypatch):
     monkeypatch.setattr(settings, "enable_dev_routes", True)
     monkeypatch.setattr(settings, "max_upload_mb", 1)
-    calls = []
-    _patch_upload(monkeypatch, calls)
-
-    class AsyncResult:
-        id = "celery-audio-123"
-
-    monkeypatch.setattr(
-        "app.services.media_intake.process_audio_task.delay",
-        lambda job, obj: calls.append(("audio_task", job, obj)) or AsyncResult(),
-    )
     client = TestClient(main.create_app())
     response = client.post(
         "/dev/test-media",
         files={"file": ("voice.ogg", b"ogg-audio-bytes", "audio/ogg")},
-        data={"command": ".make"},
+        data={"command": ".make .sound"},
     )
 
-    assert response.status_code == 202
-    payload = response.json()
-    assert payload["status"] == "queued"
-    assert payload["media_type"] == "audio"
-    assert payload["task_id"] == "celery-audio-123"
-    assert payload["command"] == ".make"
-    assert payload["size_bytes"] == len(b"ogg-audio-bytes")
-    assert calls[0] == ("upload", b"ogg-audio-bytes", "audio/ogg")
-    assert calls[1] == ("audio_task", payload["job_id"], payload["input_object"])
-    assert not any(call[0] == "cleanup" for call in calls)
-
+    assert response.status_code == 415
 
 
 def test_dev_route_uploads_and_enqueues_mp4_video(monkeypatch):
@@ -93,21 +73,48 @@ def test_dev_route_uploads_and_enqueues_mp4_video(monkeypatch):
     _patch_upload(monkeypatch, calls)
     class AsyncResult:
         id = 'celery-video-123'
-    monkeypatch.setattr('app.services.media_intake.process_video_task.delay', lambda job, obj: calls.append(('video_task', job, obj)) or AsyncResult())
+    monkeypatch.setattr(
+        'app.services.media_intake.process_video_task.delay',
+        lambda job, obj, *, include_audio=False: calls.append(('video_task', job, obj, include_audio)) or AsyncResult(),
+    )
     client = TestClient(main.create_app())
-    response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4-video-bytes', 'video/mp4')}, data={'command': '.make'})
+    response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4-video-bytes', 'video/mp4')}, data={'command': '.make .silent'})
     assert response.status_code == 202
     payload = response.json()
     assert payload['status'] == 'queued'
     assert payload['media_type'] == 'video'
     assert payload['task_id'] == 'celery-video-123'
+    assert payload['command'] == '.make .silent'
     assert calls[0] == ('upload', b'mp4-video-bytes', 'video/mp4')
-    assert calls[1] == ('video_task', payload['job_id'], payload['input_object'])
+    assert calls[1] == ('video_task', payload['job_id'], payload['input_object'], False)
+
+
+def test_dev_route_uploads_and_enqueues_mp4_video_with_sound(monkeypatch):
+    monkeypatch.setattr(settings, 'enable_dev_routes', True)
+    monkeypatch.setattr(settings, 'max_upload_mb', 1)
+    calls = []
+    _patch_upload(monkeypatch, calls)
+    class AsyncResult:
+        id = 'celery-video-sound-123'
+    monkeypatch.setattr(
+        'app.services.media_intake.process_video_task.delay',
+        lambda job, obj, *, include_audio=False: calls.append(('video_task', job, obj, include_audio)) or AsyncResult(),
+    )
+    client = TestClient(main.create_app())
+    response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4-video-bytes', 'video/mp4')}, data={'command': '.make .sound'})
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload['status'] == 'queued'
+    assert payload['media_type'] == 'video'
+    assert payload['task_id'] == 'celery-video-sound-123'
+    assert payload['command'] == '.make .sound'
+    assert calls[0] == ('upload', b'mp4-video-bytes', 'video/mp4')
+    assert calls[1] == ('video_task', payload['job_id'], payload['input_object'], True)
 
 def test_dev_route_rejects_clean_command_for_video(monkeypatch):
     monkeypatch.setattr(settings, 'enable_dev_routes', True)
     client = TestClient(main.create_app())
-    response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4', 'video/mp4')}, data={'command': '.make clean'})
+    response = client.post('/dev/test-media', files={'file': ('sample.mp4', b'mp4', 'video/mp4')}, data={'command': '.make .clean'})
     assert response.status_code == 400
 
 def test_dev_route_rejects_wrong_mp4_extension(monkeypatch):
@@ -133,9 +140,9 @@ def test_dev_route_rejects_audio_with_clean_command(monkeypatch):
     response = client.post(
         "/dev/test-media",
         files={"file": ("voice.ogg", b"audio", "audio/ogg")},
-        data={"command": ".make clean"},
+        data={"command": ".make .clean"},
     )
-    assert response.status_code == 400
+    assert response.status_code == 415
 
 
 def test_dev_route_rejects_wrong_ogg_extension(monkeypatch):
