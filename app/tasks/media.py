@@ -101,18 +101,18 @@ def process_video_task(
             result = process_media(
                 source_path, "video", include_audio=include_audio
             )
-            sticker_object = upload_generated_media(
-                result.sticker_path, job_id, "sticker"
-            )
             audio_object = None
             if include_audio:
-                if result.audio_path is None:
+                if result.audio_path is None or not Path(result.audio_path).is_file():
                     raise ValueError(
                         ".make .sound exige áudio válido; nenhum artefato de áudio foi produzido."
                     )
                 audio_object = upload_generated_media(
                     result.audio_path, job_id, "audio"
                 )
+            sticker_object = upload_generated_media(
+                result.sticker_path, job_id, "sticker"
+            )
     except Exception:
         _update_job_context(job_id, "failed")
         raise
