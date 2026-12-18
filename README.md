@@ -1,4 +1,28 @@
-# PySticker Bot
+<p align="center">
+  <img src="assets/pysticker-bot-banner.png" alt="PySticker Bot" width="420" />
+</p>
+
+<h1 align="center">PySticker Bot</h1>
+
+<p align="center">
+  <strong>Transforme imagens e vídeos em figurinhas para WhatsApp — incluindo figurinhas sonoras.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white" alt="Python backend" />
+  <img src="https://img.shields.io/badge/Node.js-WhatsApp_Gateway-339933?logo=nodedotjs&logoColor=white" alt="Node.js gateway" />
+  <img src="https://img.shields.io/badge/WhatsApp-Baileys-25D366?logo=whatsapp&logoColor=white" alt="WhatsApp Baileys" />
+  <img src="https://img.shields.io/badge/Status-MVP-555555" alt="MVP" />
+</p>
+
+<p align="center">
+  <a href="#comandos">Comandos</a> ·
+  <a href="#processamento-de-mídia">Processamento</a> ·
+  <a href="#integração-com-o-whatsapp">Integração</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+---
 
 Bot de WhatsApp com backend em Python para transformar imagens e vídeos em figurinhas. A arquitetura utiliza **Baileys em um serviço Node.js separado** para conectar uma conta do WhatsApp por QR Code, enquanto Python continua responsável pelo processamento de mídia, filas e armazenamento.
 
