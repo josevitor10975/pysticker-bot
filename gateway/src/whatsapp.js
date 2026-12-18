@@ -7,6 +7,7 @@ import qrcode from 'qrcode-terminal';
 import {
   extractMedia,
   getOriginMetadata,
+  isAuthorizedGroup,
   resolveCommand,
 } from './media.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
@@ -22,7 +23,12 @@ export async function startWhatsAppGateway(config, logger) {
 
   async function handleIncomingMessage(message) {
     if (!message?.message || message.key?.fromMe) return;
-    if (message.key?.remoteJid === 'status@broadcast') return;
+
+    const chatId = message.key?.remoteJid;
+    if (!isAuthorizedGroup(chatId, config.authorizedGroups)) {
+      logger.debug({ chatId }, 'Evento ignorado: grupo não autorizado.');
+      return;
+    }
 
     const media = extractMedia(message.message);
     if (!media) return;
@@ -30,6 +36,15 @@ export async function startWhatsAppGateway(config, logger) {
     const origin = getOriginMetadata(message);
     if (!origin) {
       logger.warn('Mensagem com mídia ignorada: metadados de origem incompletos.');
+      return;
+    }
+
+    const command = resolveCommand(media.caption);
+    if (!command) {
+      logger.debug(
+        { chatId: origin.chatId, messageId: origin.messageId },
+        'Mídia ignorada: comando .make explícito ausente.',
+      );
       return;
     }
 
@@ -69,7 +84,6 @@ export async function startWhatsAppGateway(config, logger) {
       return;
     }
 
-    const command = resolveCommand(media.caption);
     const accepted = await enqueueMedia({
       config,
       buffer,
