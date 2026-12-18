@@ -1,6 +1,6 @@
 # Contrato interno Node.js ↔ Python — PySticker Bot
 
-**Status:** contrato funcional v2 definido; implementação e validação ponta a ponta pendentes.  
+**Status:** contrato funcional v2 implementado e validado nos seis cenários manuais de integração WhatsApp em 18/12/2026.  
 **Escopo:** estabelecer a entrada HTTP do gateway Node.js + Baileys no backend FastAPI.  
 **Referência do roadmap:** Etapa 2.4.
 
@@ -19,7 +19,7 @@ Este contrato descreve a fronteira entre os serviços. O gateway não deve conhe
 
 O prefixo `/internal` deixa explícito que esta rota é destinada à comunicação entre serviços, não ao uso direto por participantes do WhatsApp.
 
-O endpoint está implementado em `app/api/internal.py`. A validação do contrato funcional v2 e a integração real originada pelo Baileys ainda estão pendentes.
+O endpoint está implementado em `app/api/internal.py`. A integração real originada pelo Baileys foi validada em 18/12/2026 para imagem, remoção de fundo, vídeo silencioso, vídeo sonoro e falha controlada quando o vídeo não contém áudio válido.
 
 ## 2. Requisição
 
@@ -185,17 +185,17 @@ A integração só deverá ser considerada concluída depois que:
 
 - [x] O endpoint e os campos multipart estiverem implementados conforme a especificação inicial.
 - [x] A autenticação entre gateway e API estiver implementada no backend e no cliente Node.js.
-- [ ] `.make` com imagem retornar HTTP 202 e produzir sticker estático.
-- [ ] `.make .silent` com vídeo retornar HTTP 202 e produzir sticker animado sem áudio.
-- [ ] `.make .sound` com vídeo com áudio válido produzir sticker e áudio para uma única mensagem Baileys.
-- [ ] `.make .sound` com vídeo sem áudio terminar em falha explícita, sem fallback silencioso.
-- [ ] `.make .clean` com imagem produzir sticker estático com fundo removido.
+- [x] `.make` com imagem retornar HTTP 202 e produzir sticker estático (validação real em 18/12/2026).
+- [x] `.make .silent` com vídeo retornar HTTP 202 e produzir sticker animado sem áudio (18/12/2026).
+- [x] `.make .sound` com vídeo com áudio válido produzir sticker e áudio para uma única mensagem Baileys, com reprodução confirmada (18/12/2026).
+- [x] `.make .sound` com vídeo sem áudio terminar em falha explícita, sem fallback silencioso (18/12/2026).
+- [x] `.make .clean` com imagem produzir sticker estático com fundo removido (18/12/2026).
 - [ ] Todas as combinações incompatíveis e comandos desconhecidos serem rejeitados sem enfileirar jobs.
-- [ ] Mídias recebidas sem comando serem ignoradas pelo Gateway.
+- [x] Mídias recebidas sem comando serem ignoradas pelo Gateway antes do download, HTTP e enfileiramento; confirmado em sessão real em 18/12/2026.
 - [ ] MIME types, extensões e tamanho serem validados conforme esta especificação.
 - [ ] Falhas de Storage e enfileiramento retornarem erro sem deixar objetos órfãos, quando a limpeza for possível.
 - [x] Testes unitários do gateway cobrirem extração de mídia e metadados sem depender de uma sessão real do WhatsApp.
 - [ ] Testes de integração do gateway cobrirem chamadas reais à API com sucesso e falhas.
-- [ ] A sessão Baileys enviar a figurinha sonora como uma única mensagem e a validação ocorrer no aplicativo WhatsApp.
+- [x] A sessão Baileys enviar a figurinha sonora como uma única mensagem e a reprodução ser confirmada no aplicativo WhatsApp (18/12/2026).
 
-Os itens marcados representam implementação no código; não comprovam uma conexão real com o WhatsApp. A integração ponta a ponta só será considerada operacional após a validação local com uma sessão Baileys.
+Os itens marcados como concluídos acima foram verificados em sessão real do WhatsApp em 18/12/2026. O resultado comprova os seis cenários manuais descritos no README; não implica aprovação de cenários de concorrência, idempotência, recuperação ou limites de upload que continuam no backlog.
