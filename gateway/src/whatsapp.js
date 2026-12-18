@@ -11,9 +11,16 @@ import {
   resolveCommand,
 } from './media.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
+import { sendAudioSticker } from './experiments/audio-sticker/send-audio-sticker.js';
 
 function statusCodeFromDisconnect(error) {
   return error?.output?.statusCode ?? error?.statusCode;
+}
+
+function isCompatibleCommand(command, mediaType) {
+  if (command === '.make' || command === '.make .clean') return mediaType === 'image';
+  if (command === '.make .silent' || command === '.make .sound') return mediaType === 'video';
+  return false;
 }
 
 export async function startWhatsAppGateway(config, logger) {
@@ -48,6 +55,14 @@ export async function startWhatsAppGateway(config, logger) {
       return;
     }
 
+    if (!isCompatibleCommand(command.trim().toLowerCase().replace(/\\s+/g, ' '), media.mediaType)) {
+      logger.warn(
+        { messageId: origin.messageId, command, mediaType: media.mediaType },
+        'Comando ignorado: combinação de comando e mídia incompatível.',
+      );
+      return;
+    }
+
     if (media.announcedSize > config.maxUploadBytes) {
       logger.warn(
         { messageId: origin.messageId, announcedSize: media.announcedSize },
@@ -57,7 +72,7 @@ export async function startWhatsAppGateway(config, logger) {
     }
 
     logger.info(
-      { chatId: origin.chatId, messageId: origin.messageId, mediaType: media.mediaType },
+      { chatId: origin.chatId, messageId: origin.messageId, mediaType: media.mediaType, command },
       'Mídia recebida do WhatsApp.',
     );
 
@@ -92,7 +107,7 @@ export async function startWhatsAppGateway(config, logger) {
       chatId: origin.chatId,
       senderId: origin.senderId,
       messageId: origin.messageId,
-      command,
+      command: command.trim().toLowerCase().replace(/\\s+/g, ' '),
     });
 
     logger.info(
@@ -111,48 +126,86 @@ export async function startWhatsAppGateway(config, logger) {
       logger,
     });
 
-    if (completed.status === 'completed') {
-      const sticker = completed.outputs?.find(
-        (output) => output.kind === 'sticker' && output.mime_type === 'image/webp',
+    if (completed.status !== 'completed') {
+      logger.warn(
+        { messageId: origin.messageId, jobId: completed.job_id },
+        'O processamento da mídia falhou.',
+      );
+      return;
+    }
+
+    const sticker = completed.outputs?.find(
+      (output) => output.kind === 'sticker' && output.mime_type === 'image/webp',
+    );
+
+    if (!sticker) {
+      logger.warn(
+        { messageId: origin.messageId, jobId: completed.job_id, outputs: completed.outputs },
+        'Processamento concluído, mas não há figurinha WebP para entregar.',
+      );
+      return;
+    }
+
+    const stickerBuffer = await downloadJobOutput({
+      config,
+      jobId: completed.job_id,
+      outputId: sticker.id,
+      expectedMimeType: 'image/webp',
+    });
+
+    if (completed.command === '.make .sound') {
+      const sound = completed.outputs?.find(
+        (output) => output.kind === 'audio' && output.mime_type === 'audio/ogg',
       );
 
-      if (!sticker) {
-        logger.warn(
-          { messageId: origin.messageId, jobId: completed.job_id, outputs: completed.outputs },
-          'Processamento concluído, mas não há figurinha WebP para entregar.',
+      if (!sound) {
+        logger.error(
+          { messageId: origin.messageId, jobId: completed.job_id },
+          'Job .make .sound concluído sem saída de áudio; envio bloqueado.',
         );
         return;
       }
 
-      const stickerBuffer = await downloadJobOutput({
+      const soundBuffer = await downloadJobOutput({
         config,
         jobId: completed.job_id,
-        outputId: sticker.id,
+        outputId: sound.id,
+        expectedMimeType: 'audio/ogg',
       });
 
-      await socket.sendMessage(completed.origin.chat_id, {
-        sticker: stickerBuffer,
-        mimetype: 'image/webp',
-      });
+      await sendAudioSticker(
+        socket,
+        completed.origin.chat_id,
+        stickerBuffer,
+        soundBuffer,
+      );
 
       logger.info(
         {
           messageId: origin.messageId,
           jobId: completed.job_id,
-          outputId: sticker.id,
+          stickerOutputId: sticker.id,
+          soundOutputId: sound.id,
           chatId: completed.origin.chat_id,
         },
-        'Figurinha enviada ao chat de origem.',
+        'Figurinha sonora enviada em uma única mensagem.',
       );
       return;
     }
 
-    logger.warn(
+    await socket.sendMessage(completed.origin.chat_id, {
+      sticker: stickerBuffer,
+      mimetype: 'image/webp',
+    });
+
+    logger.info(
       {
         messageId: origin.messageId,
         jobId: completed.job_id,
+        outputId: sticker.id,
+        chatId: completed.origin.chat_id,
       },
-      'O processamento da mídia falhou.',
+      'Figurinha enviada ao chat de origem.',
     );
   }
 
