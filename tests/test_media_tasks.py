@@ -211,9 +211,10 @@ def test_media_task_marks_context_failed_when_processing_raises(monkeypatch):
     ]
 
 
-def test_process_video_task_sound_uploads_both_outputs(monkeypatch):
+def test_process_video_task_sound_uploads_both_outputs(monkeypatch, tmp_path):
     sticker = Path("sticker.webp")
-    audio = Path("audio.ogg")
+    audio = tmp_path / "audio.ogg"
+    audio.write_bytes(b"opus")
     calls = []
 
     monkeypatch.setattr(
