@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-WhatsApp_Gateway-339933?logo=nodedotjs&logoColor=white" alt="Node.js gateway" />
   <img src="https://img.shields.io/badge/WhatsApp-Baileys-25D366?logo=whatsapp&logoColor=white" alt="WhatsApp Baileys" />
   <img src="https://img.shields.io/badge/Status-MVP-555555" alt="MVP" />
+  <a href="https://github.com/josevitor10975/pysticker-bot/actions/workflows/ci.yml"><img src="https://github.com/josevitor10975/pysticker-bot/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" /></a>
 </p>
 
 <p align="center">
@@ -102,6 +103,19 @@ Durante a criação de uma figurinha, o bot informa os principais estados da sol
 4. **Falha:** informa que não foi possível concluir o processamento.
 
 Erros internos são registrados nos logs e não são expostos nas mensagens enviadas ao usuário.
+
+## Integração contínua (CI)
+
+O GitHub Actions executa automaticamente as suítes de testes do backend Python e do Gateway Node.js:
+
+- **Python:** instala as dependências de `requirements.txt`, disponibiliza FFmpeg e executa `python -m pytest -q tests`.
+- **Node.js:** instala as dependências travadas em `gateway/package-lock.json` sem executar scripts de instalação e executa `npm test`.
+
+O workflow está em `.github/workflows/ci.yml` e é acionado em pushes para `master`, Pull Requests direcionados a `master` e manualmente pela aba **Actions**. Os jobs são independentes e não exigem credenciais do WhatsApp, Redis ou Supabase, nem configuração manual de secrets para os testes automatizados.
+
+**Escopo atual:** validação contínua (CI). O workflow não realiza deploy, não inicia uma sessão Baileys e não substitui os testes manuais de integração com WhatsApp.
+
+---
 
 ## Roadmap de desenvolvimento
 
