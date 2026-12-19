@@ -108,7 +108,7 @@ Erros internos são registrados nos logs e não são expostos nas mensagens envi
 
 O GitHub Actions executa automaticamente as suítes de testes do backend Python e do Gateway Node.js:
 
-- **Python:** instala as dependências de `requirements.txt`, disponibiliza FFmpeg e executa `python -m pytest -q tests`.
+- **Python:** disponibiliza Redis 7 temporário e FFmpeg, instala as dependências de `requirements.txt` e executa `python -m pytest -q tests`.
 - **Node.js:** instala as dependências travadas em `gateway/package-lock.json` sem executar scripts de instalação e executa `npm test`.
 
 O workflow está em `.github/workflows/ci.yml` e é acionado em pushes para `master`, Pull Requests direcionados a `master` e manualmente pela aba **Actions**. Os jobs são independentes e não exigem credenciais do WhatsApp, Redis ou Supabase, nem configuração manual de secrets para os testes automatizados.
