@@ -54,7 +54,13 @@ async def _run_command(client: WhatsAppClient, sender: str, media_type: str, obj
         with tempfile.TemporaryDirectory(prefix=f"pysticker-{job_id[:8]}-") as temp_dir:
             source_path = Path(temp_dir) / "source.bin"
             await run_in_threadpool(download_incoming_media, object_path, source_path)
-            result = await run_in_threadpool(process_media, source_path, media_type, silent=command.silent, clean=command.remove_background)
+            result = await run_in_threadpool(
+                process_media,
+                source_path,
+                media_type,
+                include_audio=command.include_audio,
+                clean=command.remove_background,
+            )
             sticker_object = await run_in_threadpool(upload_generated_media, result.sticker_path, job_id, "sticker")
             generated_paths.append(sticker_object)
             if result.audio_path:
