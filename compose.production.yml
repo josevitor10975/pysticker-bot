@@ -1,0 +1,65 @@
+services:
+  api:
+    image: ${PYSTICKER_PYTHON_IMAGE:-ghcr.io/josevitor10975/pysticker-python:latest}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      ENABLE_DEV_ROUTES: "false"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    image: ${PYSTICKER_PYTHON_IMAGE:-ghcr.io/josevitor10975/pysticker-python:latest}
+    command:
+      - celery
+      - -A
+      - app.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=1
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    volumes:
+      - rembg_models:/home/app/.u2net
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  gateway:
+    image: ${PYSTICKER_GATEWAY_IMAGE:-ghcr.io/josevitor10975/pysticker-gateway:latest}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      PYTHON_API_URL: http://api:8000
+      BAILEYS_AUTH_DIR: /app/.auth
+    volumes:
+      - baileys_auth:/app/.auth
+    depends_on:
+      api:
+        condition: service_healthy
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  baileys_auth:
+  rembg_models:
