@@ -40,6 +40,18 @@ O Gateway exige um comando explícito na legenda da própria mídia e só proces
 
 As opções são mutuamente exclusivas e usam a sintaxe canônica com ponto. Combinações incompatíveis são rejeitadas. Comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado.
 
+## Feature planejada — Reels públicos do Instagram
+
+Está especificada, mas **ainda não implementada**, a possibilidade de criar figurinhas sonoras a partir de links de Reels públicos do Instagram usando `.make .sound`. A proposta é obter a mídia pública por um extrator isolado e reutilizar o pipeline atual de vídeo, áudio, Celery e entrega Baileys.
+
+O escopo inicial não inclui Reels privados, conteúdo que exija autenticação ou outras plataformas. A ferramenta de extração ainda não foi escolhida; sua avaliação técnica, incluindo manutenção, licença, segurança e conformidade com as regras da plataforma, deverá ocorrer antes de qualquer implementação.
+
+O fluxo atual de `.make .sound` com vídeos enviados diretamente pelo WhatsApp permanece inalterado e validado. Esta feature está somente no planejamento documental: não foram adicionados código, dependências ou configurações.
+
+Especificação: [docs/requirements/002-instagram-reels-sound-stickers.md](docs/requirements/002-instagram-reels-sound-stickers.md).
+
+---
+
 ## Processamento de mídia
 
 | Entrada          | Processamento                            | Resultado visual / sonoro                    |
