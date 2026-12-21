@@ -90,4 +90,4 @@ jobs:
         run: docker build --pull --file Dockerfile --tag pysticker-python:ci .
 
       - name: Build Node.js Gateway image
-        run: docker build --pull --file Dockerfile --tag pysticker-gateway:ci ./gateway
+        run: docker build --pull --file gateway/Dockerfile --tag pysticker-gateway:ci ./gateway
