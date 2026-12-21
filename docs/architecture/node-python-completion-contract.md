@@ -240,3 +240,14 @@ Os nomes acima indicam os pontos de alteração; a implementação deve respeita
 - Implementar entrega exatamente-uma-vez sem suporte explícito do destino.
 
 Este documento define o contrato de acompanhamento por Polling HTTP e recuperação das saídas. A entrega composta de figurinha sonora foi validada manualmente em 18/12/2026; os critérios ainda pendentes dizem respeito a recuperação, automação e confiabilidade, não à ausência de suporte ao áudio sticker.
+
+
+---
+
+## Registro de implementação — 18/12/2026
+
+O fluxo de conclusão descrito neste contrato foi implementado e validado em sessão real do WhatsApp: Polling HTTP, consulta dos estados terminais, download autenticado das saídas, envio de sticker estático e entrega composta de figurinha sonora pelo Baileys. Os seis cenários manuais estão registrados no [README do Gateway](../../gateway/README.md).
+
+Os itens que continuam pendentes são recuperação de acompanhamentos após reinicialização do Gateway, idempotência, retries/backoff, concorrência e observabilidade. A seção “Fora do escopo imediato” registra limites da implementação inicial; os itens de envio de áudio e figurinha sonora não estão mais pendentes.
+
+O estado `completed` representa processamento e persistência das saídas concluídos; não constitui por si só uma confirmação de entrega pelo WhatsApp. A confirmação operacional de entrega ainda merece modelagem própria.
