@@ -104,16 +104,24 @@ Durante a criação de uma figurinha, o bot informa os principais estados da sol
 
 Erros internos são registrados nos logs e não são expostos nas mensagens enviadas ao usuário.
 
-## Integração contínua (CI)
+## CI e publicação de imagens
 
-O GitHub Actions executa automaticamente as suítes de testes do backend Python e do Gateway Node.js:
+O GitHub Actions executa as suítes automatizadas e, quando elas passam, constrói as imagens Docker:
 
-- **Python:** disponibiliza Redis 7 temporário e FFmpeg, instala as dependências de `requirements.txt` e executa `python -m pytest -q tests`.
-- **Node.js:** instala as dependências travadas em `gateway/package-lock.json` sem executar scripts de instalação e executa `npm test`.
+- **Python:** disponibiliza Redis 7 temporário e FFmpeg, instala `requirements.txt` e executa `python -m pytest -q tests`.
+- **Node.js:** instala as dependências travadas em `gateway/package-lock.json` com `npm ci --ignore-scripts` e executa `npm test`.
+- **Containers:** constrói a imagem Python e a imagem independente do Gateway usando Docker Buildx.
 
-O workflow está em `.github/workflows/ci.yml` e é acionado em pushes para `master`, Pull Requests direcionados a `master` e manualmente pela aba **Actions**. Os jobs são independentes e não exigem credenciais do WhatsApp, Redis ou Supabase, nem configuração manual de secrets para os testes automatizados.
+O workflow em `.github/workflows/ci.yml` é acionado em pushes para `master`, Pull Requests direcionados a `master` e manualmente pela aba **Actions**. O job de containers depende da aprovação dos dois jobs de teste.
 
-**Escopo atual:** validação contínua (CI). O workflow não realiza deploy, não inicia uma sessão Baileys e não substitui os testes manuais de integração com WhatsApp.
+Em pushes para `master`, as imagens são publicadas no GitHub Container Registry (GHCR):
+
+- `ghcr.io/josevitor10975/pysticker-python:latest` e `sha-<commit>` — imagem compartilhada pela API FastAPI e pelo worker Celery.
+- `ghcr.io/josevitor10975/pysticker-gateway:latest` e `sha-<commit>` — imagem do Gateway Node.js + Baileys.
+
+Pull Requests executam testes e builds, mas não publicam imagens. A publicação usa o `GITHUB_TOKEN` com permissão `packages: write`; não requer PAT próprio. Os testes automatizados não precisam de credenciais reais do WhatsApp, Redis Cloud ou Supabase.
+
+**Limite atual:** existe CI e publicação automática no GHCR, mas ainda não existe CD. O workflow não acessa a VPS, não inicia uma sessão Baileys e não substitui os testes manuais de integração com WhatsApp.
 
 ---
 
@@ -128,6 +136,22 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
 | Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, contratos internos, gateway Baileys e processamento de imagem/vídeo/áudio implementados. Os seis cenários manuais de integração WhatsApp foram aprovados em 18/12/2026, incluindo envio e reprodução da figurinha sonora. Permanecem pendentes a expiração automática de `pending-media`, o Teste 5 (> 15 MB), a recuperação após reinício dos serviços e outras melhorias de confiabilidade. |
 | Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
+
+### Infraestrutura e distribuição
+
+Esta frente é acompanhada separadamente das etapas de confiabilidade funcional:
+
+- [x] Criar Dockerfile da API/worker Python e Dockerfile do Gateway.
+- [x] Validar os builds das duas imagens no GitHub Actions.
+- [x] Publicar automaticamente as imagens no GHCR após os testes passarem em pushes na `master`.
+- [x] Criar `compose.production.yml` para API, worker e Gateway, mantendo Redis Cloud e Supabase como dependências externas.
+- [ ] Validar o pull e a inicialização das imagens em uma máquina Linux externa.
+- [ ] Contratar e configurar a VPS.
+- [ ] Realizar o primeiro deploy e validar health checks e comunicação entre serviços.
+- [ ] Parear o número dedicado ao bot e confirmar a persistência da sessão após recriação do Gateway.
+- [ ] Implementar deploy automatizado, verificação pós-deploy e rollback.
+
+A publicação no GHCR não significa que a aplicação já esteja implantada ou operacional em uma VPS. Consulte [docs/deployment.md](docs/deployment.md) para o procedimento atual.
 
 **Estado técnico atual:** os testes anteriores via Postman comprovaram o processamento isolado de imagem, áudio OGG/Opus e vídeo MP4. Em 18/12/2026, seis testes manuais realizados por uma participante externa validaram a integração real pelo WhatsApp: `.make`, `.make .clean`, `.make .silent`, `.make .sound` com áudio, `.make .sound` sem áudio e mídia sem comando. A figurinha sonora foi enviada em uma única mensagem e sua reprodução foi confirmada. As suítes automatizadas registradas anteriormente passaram com `npm test` (**16 testes**) e `python -m pytest -q tests` (**135 testes**) em 16/12/2026; esses números não representam uma nova execução em 18/12. Os registros anteriores permanecem abaixo como histórico. O webhook da WhatsApp Cloud API permanece como implementação legada e não faz parte do fluxo Baileys validado.
 
@@ -552,7 +576,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
-**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A rota `POST /dev/test-media` foi validada com imagem, áudio OGG/Opus e vídeo MP4. Em 16/12/2026, o gateway Baileys também completou uma entrega real de sticker WebP estático ao chat de origem. A figurinha sonora, testes concorrentes e recuperação após reinicialização do gateway permanecem pendentes. O webhook legado da WhatsApp Cloud API ainda está no código.
+**Estado atual:** Redis e Celery possuem infraestrutura validada. As tarefas `app.tasks.media.process_image`, `app.tasks.media.process_audio` e `app.tasks.media.process_video` foram executadas com worker real. A integração Baileys concluiu seis cenários manuais em sessão real do WhatsApp em 18/12/2026, incluindo entrega e reprodução de figurinha sonora. Permanecem pendentes testes concorrentes e recuperação de acompanhamentos após reinicialização do Gateway. O webhook legado da WhatsApp Cloud API ainda está no código.
 
 ### Configurar Redis Cloud
 
