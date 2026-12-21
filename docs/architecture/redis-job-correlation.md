@@ -1,6 +1,6 @@
 # Contrato de correlação de jobs no Redis
 
-**Status:** proposta técnica para revisão; ainda não implementada.  
+**Status:** proposta original supersedida pela implementação atual. Consulte a seção “Implementação validada” ao final; as seções seguintes registram a decisão arquitetural inicial e não devem ser usadas como checklist de tarefas pendentes.  
 **Etapa:** Etapa 2 — persistência das associações temporárias.  
 **Escopo:** persistir o contexto de origem de cada job criado pelo backend Python, permitindo recuperar a conversa correta após o processamento assíncrono.
 
@@ -8,9 +8,9 @@
 
 O projeto já utiliza a mesma instância Redis Cloud como broker e backend de resultados do Celery, configurada por `REDIS_URL` e, opcionalmente, `CELERY_RESULT_BACKEND`.
 
-O endpoint `POST /internal/v1/media` já recebe `chat_id`, `sender_id` e `message_id`, mas atualmente encaminha ao serviço `enqueue_media` somente arquivo, nome, MIME type e comando. Portanto, os identificadores recebidos ainda não são associados ao `job_id` persistido.
+O endpoint `POST /internal/v1/media` recebe `chat_id`, `sender_id` e `message_id`; o serviço `enqueue_media` persiste esses identificadores no contexto associado ao `job_id` antes de publicar a tarefa Celery.
 
-O webhook legado também mantém `PENDING_MEDIA` em memória, com TTL de 10 minutos. Essa estrutura atende ao fluxo antigo de responder a uma mídia com `.make`; ela é distinta do contexto de um job já enfileirado. A migração desse cache legado não faz parte deste contrato inicial e deverá ser tratada separadamente para não misturar dois ciclos de vida diferentes.
+O fluxo legado da WhatsApp Cloud API e o armazenamento `pending-media` são mecanismos distintos do contexto de um job já enfileirado. O armazenamento de mídia pendente foi migrado para Redis; não confundir sua expiração de 600 segundos com o TTL do contexto de jobs.
 
 ## 2. Objetivo e responsabilidades
 
@@ -67,7 +67,7 @@ Regras:
 
 ## 5. Expiração (TTL)
 
-**Valor inicial proposto: 86.400 segundos (24 horas).**
+**Valor configurado no projeto: 86.400 segundos (24 horas).**
 
 O TTL deve ser configurável por variável de ambiente:
 
@@ -118,13 +118,13 @@ A implementação reutilizará a conexão Redis já configurada pelo projeto. N�
 
 ## 9. Configuração proposta
 
-Adicionar ao modelo de configuração:
+O modelo de configuração já inclui:
 
 | Variável | Padrão | Finalidade |
 | --- | --- | --- |
 | `JOB_CONTEXT_TTL_SECONDS` | `86400` | Expiração do contexto de correlação. |
 
-A variável deve ser documentada no `.env.example`; o segredo Redis existente permanece em `REDIS_URL`. Nenhuma credencial deve ser adicionada ao repositório.
+A variável está documentada em `.env.example` e `.env.production.example`; o segredo Redis permanece em `REDIS_URL`. Nenhuma credencial deve ser adicionada ao repositório.
 
 ## 10. Testes necessários
 
@@ -154,3 +154,25 @@ Esses itens permanecem em suas respectivas etapas do roadmap.
 ## 12. Critério de conclusão
 
 Este contrato será considerado implementado somente quando o contexto for gravado antes do enfileiramento, recuperável pelo `job_id`, protegido por TTL, coberto por testes de falha e sem regressão nos fluxos atuais de mídia e Celery.
+
+
+## Implementação validada
+
+A proposta deste documento foi implementada e integrada ao fluxo atual:
+
+- O armazenamento é feito em `app/services/job_context_store.py`, usando a chave `pysticker:job-context:v1:{job_id}`.
+- `save_job_context` grava `schema_version`, `job_id`, identificadores de origem, tipo de mídia, comando, status inicial e data UTC.
+- A gravação usa `SET` com expiração na mesma operação Redis, conforme `JOB_CONTEXT_TTL_SECONDS` (padrão de 86.400 segundos).
+- `app/services/media_intake.py` persiste o contexto depois do upload da mídia e antes de publicar a tarefa Celery. Em falha de enfileiramento, tenta remover o contexto e os objetos de entrada.
+- O estado do job é atualizado para `queued`, `processing`, `completed` ou `failed`, incluindo metadados das saídas quando disponíveis, sem renovar intencionalmente o TTL original.
+- As rotas internas autenticadas em `app/api/internal.py` permitem consultar o job e baixar somente saídas registradas de jobs concluídos. O Gateway não acessa Redis diretamente.
+- O contrato de conclusão e o Gateway usam Polling HTTP; recuperação dos acompanhamentos após reinicialização do Gateway permanece pendente.
+
+### O que ainda precisa ser validado
+
+- [ ] Recuperação de jobs acompanhados após reinicialização do Gateway.
+- [ ] Cenários de falha/concorrência entre gravação de contexto, publicação Celery e atualização do estado.
+- [ ] Expiração real do contexto após o TTL completo e comportamento do Gateway diante de contexto expirado.
+- [ ] Garantir por teste de integração que falhas de persistência Redis não publicam tarefas e que a compensação remove objetos quando possível.
+
+Os checklists das seções originais descrevem a proposta anterior e devem ser lidos como histórico, não como o estado atual. Para o contrato HTTP entre os serviços, consulte [node-python-contract.md](./node-python-contract.md) e [node-python-completion-contract.md](./node-python-completion-contract.md).
