@@ -1,6 +1,6 @@
 # Requisito — Entrega de figurinha sonora pelo WhatsApp
 
-**Status:** Especificação inicial — implementação pendente  
+**Status:** Especificação inicial supersedida; implementação validada em sessão real do WhatsApp em 18/12/2026  
 **Data:** 17/12/2026  
 **Escopo:** Gateway Node.js + Baileys, contrato de saídas da API Python e validação ponta a ponta.
 
@@ -127,3 +127,27 @@ Se o artefato atual ultrapassar os limites, registrar a evidência e propor ajus
 ## 9. Critério de conclusão
 
 O requisito só será considerado concluído quando um vídeo com som recebido pelo Gateway resultar em uma única mensagem de figurinha sonora reproduzível em uma sessão real do WhatsApp, com os comandos e cenários de falha cobertos pelos testes.
+
+
+---
+
+## Registro de conclusão e supersessão — 18/12/2026
+
+A implementação foi concluída e validada manualmente em sessão real do WhatsApp. Esta especificação permanece no repositório como histórico da descoberta técnica e dos requisitos originais; não representa o estado atual nem deve ser usada como backlog ativo.
+
+**Comandos canônicos atuais:**
+
+- `.make`: imagem → sticker WebP estático.
+- `.make .clean`: imagem → sticker WebP com remoção de fundo.
+- `.make .silent`: vídeo MP4 → sticker WebP animado sem áudio.
+- `.make .sound`: vídeo MP4 com áudio válido → sticker animado e áudio enviados juntos em uma única mensagem Baileys.
+
+Os seis cenários manuais foram aprovados: sticker estático, remoção de fundo, vídeo silencioso, vídeo com áudio, rejeição de vídeo sem faixa de áudio no modo `.sound` e descarte de mídia sem comando. A reprodução do áudio associado ao sticker foi confirmada no cliente WhatsApp testado. Não há fallback silencioso para `.make .sound` quando o vídeo não contém áudio válido.
+
+**Referências atuais:**
+- [README principal](../../README.md) — comandos, arquitetura, evidências e roadmap.
+- [README do Gateway](../../gateway/README.md) — comportamento implementado e resultados dos seis cenários.
+- [Contrato de entrada Node.js ↔ Python](../architecture/node-python-contract.md).
+- [Contrato de conclusão Node.js ↔ Python](../architecture/node-python-completion-contract.md).
+
+Permanecem fora da conclusão deste requisito a recuperação de acompanhamentos após reinicialização do Gateway, idempotência, retries, compatibilidade ampla entre diferentes clientes WhatsApp e distinção operacional completa entre processamento concluído e entrega confirmada.
