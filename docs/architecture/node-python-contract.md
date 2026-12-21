@@ -33,7 +33,7 @@ O gateway envia o arquivo como parte multipart. Não deve codificar a mídia em 
 | `chat_id` | string | Sim | Identificador do chat de origem fornecido pelo Baileys. |
 | `sender_id` | string | Sim | Identificador do remetente fornecido pelo Baileys. |
 | `message_id` | string | Sim | Identificador da mensagem original no WhatsApp. |
-| `command` | string | Não | Comando canônico interpretado pelo gateway. Se ausente, equivale a `.make`. |
+| `command` | string | Não | Comando canônico interpretado pelo gateway. O endpoint Python aplica `.make` como valor padrão quando o campo é omitido; o Gateway Baileys, porém, só encaminha mídia após identificar um comando explícito válido na legenda. |
 
 Os identificadores devem ser tratados como strings opacas. A API não deve tentar interpretar a estrutura interna dos IDs do WhatsApp.
 
