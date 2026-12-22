@@ -65,7 +65,7 @@ export function extractMedia(messageContent) {
 
 export function resolveCommand(caption) {
   const value = caption?.trim();
-  if (!value || !/^\\.make(?:\\s|$)/i.test(value)) return null;
+  if (!value || !/^\.make(?:\s|$)/i.test(value)) return null;
   return value;
 }
 
@@ -82,7 +82,7 @@ export function resolveHelpCommand(messageContent) {
   const contextInfo = content.extendedTextMessage?.contextInfo;
   if (contextInfo?.quotedMessage) return false;
 
-  return /^\\.help$/i.test(text.trim());
+  return /^\.help$/i.test(text.trim());
 }
 
 export function isAuthorizedGroup(chatId, authorizedGroups) {
