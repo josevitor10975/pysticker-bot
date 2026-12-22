@@ -31,12 +31,13 @@ O gateway Node.js + Baileys, localizado em `gateway/`, conecta uma conta do What
 
 ## Comandos
 
-O Gateway exige um comando explícito na legenda da própria mídia e só processa mensagens de grupos cadastrados em `AUTHORIZED_GROUPS`. Sem grupo autorizado ou sem comando válido, a mídia é ignorada antes do download e de qualquer chamada HTTP.
+O Gateway só responde a comandos em grupos cadastrados em `AUTHORIZED_GROUPS`. Para criação de figurinhas, exige um comando explícito na legenda da própria mídia; sem grupo autorizado ou sem comando válido, a mídia é ignorada antes do download e de qualquer chamada HTTP. O comando textual `.help` é a única consulta sem mídia e não inicia processamento.
 
 - `.make` — recebe uma imagem e gera um sticker WebP estático.
 - `.make .clean` — recebe uma imagem e gera um sticker WebP com remoção de fundo.
 - `.make .silent` — recebe um vídeo MP4 e gera um sticker WebP animado sem áudio.
 - `.make .sound` — recebe um vídeo MP4 com faixa de áudio válida e envia sticker animado e áudio como uma única figurinha sonora Baileys.
+- `.help` — em grupos autorizados, exibe a lista de comandos disponíveis. É uma mensagem textual independente e não processa mídia.
 
 As opções são mutuamente exclusivas e usam a sintaxe canônica com ponto. Combinações incompatíveis são rejeitadas. Comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado.
 
