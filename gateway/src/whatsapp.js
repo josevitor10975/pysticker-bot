@@ -44,10 +44,10 @@ export async function startWhatsAppGateway(config, logger) {
     if (resolveHelpCommand(message.message)) {
       try {
         const senderId = message.key?.participant;
-        const mention = await resolveHelpMention({
+        const mention = resolveHelpMention({
           senderId,
+          alternateSenderId: message.key?.participantAlt,
           usernames,
-          lidMapping: socket.signalRepository?.lidMapping,
         });
         const response = mention
           ? { text: `${mention.text}\n\n${HELP_MESSAGE}`, mentions: mention.mentions }

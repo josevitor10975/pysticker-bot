@@ -68,7 +68,7 @@ A resposta deve ser curta, legível no WhatsApp e não deve prometer funcionalid
 6. `.help` na legenda de mídia não é interpretado como comando de ajuda nem autoriza processamento de mídia.
 7. Textos maiores, como `.help agora`, não são reconhecidos.
 8. A execução não faz download de mídia, chamada HTTP à API Python ou criação de job Celery.
-9. Os testes automatizados cobrem o reconhecimento, casos negativos, cache de usernames, resolução JID/LID e fallback sem menção.
+9. Os testes automatizados cobrem o reconhecimento, casos negativos, cache de usernames, resolução por JID/LID e fallback sem menção.
 10. A resposta real é validada em sessão WhatsApp conectada ao Gateway, incluindo a menção nativa quando o username estiver disponível.
 
 ## 7. Evidências de implementação e validação
@@ -87,7 +87,7 @@ A evidência manual confirma o envio e a apresentação da central no grupo. Ela
 **Status:** Implementada no Gateway; validação manual pendente.
 
 - O evento `contacts.update` mantém uma cache em memória dos usernames conhecidos, incluindo atualização e remoção explícita.
-- A resolução considera o JID/LID do participante e consulta o mapeamento do Baileys quando o username está associado ao identificador equivalente.
+- A resolução considera o JID/LID do participante e utiliza o identificador alternativo da mensagem (`participantAlt`) quando fornecido pelo Baileys.
 - A resposta utiliza `mentions: [senderId]` e o texto `@username`, formando uma menção nativa vinculada ao remetente original.
 - Se o remetente não tiver identificador individual válido, o username não estiver disponível, a associação JID/LID não puder ser confirmada ou ocorrer erro na resolução, o comando continua funcionando e envia a ajuda sem menção.
 - O `pushName` não é tratado como username.

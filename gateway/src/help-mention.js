@@ -2,12 +2,15 @@ const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/i;
 
 function isUserJid(value) {
   return typeof value === 'string'
-    && (value.endsWith('@lid') || value.endsWith('@s.whatsapp.net'));
+    && (value.endsWith('@lid') || value.endsWith('@s.whatsapp.net')
+      || value.endsWith('@hosted.lid') || value.endsWith('@hosted'));
 }
 
 export function updateUsernameCache(cache, contacts) {
   for (const contact of contacts || []) {
     if (!isUserJid(contact?.id)) continue;
+
+    if (!Object.hasOwn(contact, 'username')) continue;
 
     if (contact.username === undefined) {
       cache.delete(contact.id);
@@ -22,23 +25,12 @@ export function updateUsernameCache(cache, contacts) {
   }
 }
 
-export async function resolveHelpMention({ senderId, usernames, lidMapping }) {
+export function resolveHelpMention({ senderId, alternateSenderId, usernames }) {
   if (!isUserJid(senderId) || !(usernames instanceof Map)) return null;
 
   const candidateIds = [senderId];
-  try {
-    if (senderId.endsWith('@lid') && typeof lidMapping?.getPNForLID === 'function') {
-      const phoneJid = await lidMapping.getPNForLID(senderId);
-      if (isUserJid(phoneJid) && !candidateIds.includes(phoneJid)) candidateIds.push(phoneJid);
-    } else if (
-      senderId.endsWith('@s.whatsapp.net')
-      && typeof lidMapping?.getLIDForPN === 'function'
-    ) {
-      const lid = await lidMapping.getLIDForPN(senderId);
-      if (isUserJid(lid) && !candidateIds.includes(lid)) candidateIds.push(lid);
-    }
-  } catch {
-    // A mapping lookup is optional; the help command must still work without it.
+  if (isUserJid(alternateSenderId) && !candidateIds.includes(alternateSenderId)) {
+    candidateIds.push(alternateSenderId);
   }
 
   for (const candidateId of candidateIds) {

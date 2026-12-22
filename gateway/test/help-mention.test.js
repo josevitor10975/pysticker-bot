@@ -19,6 +19,12 @@ test('remove username quando Baileys envia username undefined', () => {
   assert.equal(usernames.has('123456789@lid'), false);
 });
 
+test('preserva username em atualização parcial de contato sem campo username', () => {
+  const usernames = new Map([['123456789@lid', 'usuario_lid']]);
+  updateUsernameCache(usernames, [{ id: '123456789@lid', name: 'Nome de exibição' }]);
+  assert.equal(usernames.get('123456789@lid'), 'usuario_lid');
+});
+
 test('constrói menção nativa para remetente identificado por JID', async () => {
   const senderId = '5511999999999@s.whatsapp.net';
   const result = await resolveHelpMention({
@@ -29,25 +35,25 @@ test('constrói menção nativa para remetente identificado por JID', async () =
   assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
 });
 
-test('resolve username armazenado no JID equivalente quando remetente usa LID', async () => {
+test('resolve username pelo identificador alternativo quando remetente usa LID', () => {
   const senderId = '123456789@lid';
   const phoneJid = '5511999999999@s.whatsapp.net';
-  const result = await resolveHelpMention({
+  const result = resolveHelpMention({
     senderId,
+    alternateSenderId: phoneJid,
     usernames: new Map([[phoneJid, 'jose.vitor']]),
-    lidMapping: { getPNForLID: async (lid) => lid === senderId ? phoneJid : null },
   });
 
   assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
 });
 
-test('resolve username armazenado no LID equivalente quando remetente usa JID', async () => {
+test('resolve username pelo identificador alternativo quando remetente usa JID', () => {
   const senderId = '5511999999999@s.whatsapp.net';
   const lid = '123456789@lid';
-  const result = await resolveHelpMention({
+  const result = resolveHelpMention({
     senderId,
+    alternateSenderId: lid,
     usernames: new Map([[lid, 'jose.vitor']]),
-    lidMapping: { getLIDForPN: async (jid) => jid === senderId ? lid : null },
   });
 
   assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
@@ -62,11 +68,10 @@ test('usa fallback sem menção quando username não está disponível', async (
   assert.equal(result, null);
 });
 
-test('usa fallback quando a resolução JID/LID falha', async () => {
-  const result = await resolveHelpMention({
+test('usa fallback quando o identificador alternativo não está disponível', () => {
+  const result = resolveHelpMention({
     senderId: '123456789@lid',
     usernames: new Map([['5511999999999@s.whatsapp.net', 'jose.vitor']]),
-    lidMapping: { getPNForLID: async () => { throw new Error('mapping unavailable'); } },
   });
 
   assert.equal(result, null);
