@@ -42,9 +42,9 @@ As opções são mutuamente exclusivas e usam a sintaxe canônica com ponto. Com
 
 ## Feature planejada — Reels públicos do Instagram
 
-Está especificada, mas **ainda não implementada**, a possibilidade de criar figurinhas sonoras a partir de links de Reels públicos do Instagram usando `.make .sound`. A proposta é obter a mídia pública por um extrator isolado e reutilizar o pipeline atual de vídeo, áudio, Celery e entrega Baileys.
+Está especificada, mas **ainda não implementada**, a possibilidade de criar figurinhas sonoras a partir de links de Reels públicos do Instagram usando `.make .sound`. O participante enviará, em uma única mensagem textual, o link do Reel seguido do comando. O Gateway terá um caminho de entrada específico para reconhecer essa solicitação, validar a URL e obter a mídia pública por um extrator isolado. Depois da extração, o arquivo seguirá pelo intake autenticado e pelo pipeline atual de vídeo, áudio, Celery e entrega Baileys.
 
-O escopo inicial não inclui Reels privados, conteúdo que exija autenticação ou outras plataformas. A ferramenta de extração ainda não foi escolhida; sua avaliação técnica, incluindo manutenção, licença, segurança e conformidade com as regras da plataforma, deverá ocorrer antes de qualquer implementação.
+O novo caminho de entrada será aditivo e não alterará o fluxo atual de mídia anexada pelo WhatsApp. Os dois caminhos convergirão para o mesmo intake e pipeline; não está previsto um segundo sistema de processamento nem um novo endpoint público. O escopo inicial não inclui Reels privados, conteúdo que exija autenticação ou outras plataformas. A ferramenta de extração ainda não foi escolhida; sua avaliação técnica, incluindo manutenção, licença, segurança e conformidade com as regras da plataforma, deverá ocorrer antes de qualquer implementação.
 
 O fluxo atual de `.make .sound` com vídeos enviados diretamente pelo WhatsApp permanece inalterado e validado. Esta feature está somente no planejamento documental: não foram adicionados código, dependências ou configurações.
 
@@ -741,7 +741,7 @@ gateway/                     # Gateway WhatsApp Node.js + Baileys
 
 ## Limitações e segurança
 
-- O gateway Node.js + Baileys possui conexão real validada e entregou uma figurinha WebP estática ao chat de origem em 16/12/2026. A figurinha sonora, a recuperação automática após reinicialização e a validação de outros tipos de mídia pelo gateway permanecem pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
+- O gateway Node.js + Baileys possui conexão real validada e entregou figurinhas WebP estáticas e sonoras ao chat de origem. Em 18/12/2026, seis cenários manuais foram aprovados, incluindo vídeo com áudio enviado como figurinha sonora em uma única mensagem e rejeição de vídeo sem áudio. Recuperação automática após reinicialização e outras validações de confiabilidade permanecem pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original é armazenada no Redis com TTL de 10 minutos; gravação, recuperação após reinício do processo da API, consumo e exclusão foram validados com Redis Cloud real em 15/12/2026. A expiração automática após os 10 minutos permanece em backlog.
 - O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
 - A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
@@ -749,7 +749,7 @@ gateway/                     # Gateway WhatsApp Node.js + Baileys
 - A persistência das associações depende da disponibilidade do Redis. A gravação e leitura do `job-context` foram confirmadas no Redis Cloud real em 16/12/2026, com os cinco campos obrigatórios presentes e TTL restante de 85.799 segundos; a recuperação desse contexto após reinício da API e a expiração automática de `pending-media` ainda estão pendentes.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
 - A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
-- O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento de vídeo e áudio extraído foram validados pela rota de desenvolvimento. A entrega real pelo WhatsApp foi validada apenas para uma figurinha WebP estática gerada a partir de imagem.
+- O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento de vídeo e áudio extraído foram validados. A entrega real pelo WhatsApp foi validada para stickers estáticos, animações silenciosas e figurinhas sonoras (sticker + áudio em uma única mensagem) em 18/12/2026.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
 - O gateway utiliza `INTERNAL_API_TOKEN` para autenticar as chamadas à API Python. Mantenha o mesmo segredo nos dois serviços, use HTTPS fora do ambiente local e nunca versione `gateway/.env` ou `gateway/.auth/`.
