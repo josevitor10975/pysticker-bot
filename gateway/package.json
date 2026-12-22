@@ -14,7 +14,7 @@
     "groups:list": "node src/scripts/list-groups.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.2.3",
+    "@whiskeysockets/baileys": "^7.2.4",
     "dotenv": "16.6.1",
     "pino": "9.6.0",
     "qrcode-terminal": "0.12.0"
