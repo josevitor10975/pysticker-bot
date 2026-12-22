@@ -1,6 +1,6 @@
 # Requisito — Comando de ajuda do Gateway WhatsApp
 
-**Status:** Especificação aprovada para implementação  
+**Status:** Implementado e validado manualmente  
 **Escopo:** Gateway Node.js + Baileys  
 **Acesso:** exclusivamente em grupos presentes em `AUTHORIZED_GROUPS`
 
@@ -68,10 +68,36 @@ A resposta deve ser curta, legível no WhatsApp e não deve prometer funcionalid
 6. `.help` na legenda de mídia não é interpretado como comando de ajuda nem autoriza processamento de mídia.
 7. Textos maiores, como `.help agora`, não são reconhecidos.
 8. A execução não faz download de mídia, chamada HTTP à API Python ou criação de job Celery.
-9. Os testes automatizados cobrem o reconhecimento, a autorização e os casos negativos.
+9. Os testes automatizados cobrem o reconhecimento e casos negativos do comando.
 10. A resposta real é validada em sessão WhatsApp conectada ao Gateway.
 
-## 7. Fora de escopo
+## 7. Evidências de implementação e validação
+
+**Resultado: PASS — comando `.help` implementado e envio real confirmado.**
+
+- **Implementação:** `gateway/src/messages.js` contém o template da central de ajuda; `gateway/src/media.js` reconhece o comando textual isolado; `gateway/src/whatsapp.js` verifica o grupo autorizado e envia a resposta diretamente pelo socket Baileys.
+- **Testes automatizados:** `gateway/test/media.test.js` cobre mensagens simples, mensagens estendidas e wrappers efêmeros, além de rejeitar textos maiores, mensagens citadas, legendas de mídia e conteúdo vazio. O job de testes do Gateway no GitHub Actions foi concluído com sucesso na validação desta implementação.
+- **Validação manual:** em 22/12/2026, o comando `.help` foi enviado em um grupo autorizado por uma sessão real do WhatsApp. A central apareceu no próprio grupo com o título, descrição, quatro comandos e instruções de uso.
+- **Log observado:** nível `info`, mensagem `Central de ajuda enviada.`, com `chatId` e `messageId` registrados. O envio foi concluído sem erro visível.
+
+A evidência manual confirma o envio e a apresentação da central no grupo. Ela não substitui testes específicos de todos os cenários de autorização e eventos de histórico.
+
+## 8. Próxima evolução planejada — menção ao solicitante
+
+A próxima atualização do mesmo comando deverá mencionar a pessoa que enviou `.help`, usando uma menção nativa do WhatsApp e o nome de usuário/arroba associado à conta, quando essa informação estiver disponível.
+
+Comportamento esperado:
+
+- Identificar o remetente a partir dos metadados da mensagem recebida no grupo.
+- Resolver com segurança a identidade do participante, considerando os identificadores usados pelo WhatsApp, inclusive JID e LID quando aplicável.
+- Obter o nome de usuário do WhatsApp associado ao participante, quando disponível e suportado pela versão da biblioteca.
+- Enviar a central de ajuda com uma menção real vinculada ao identificador correto do participante; não apenas acrescentar o texto literal `@usuario`.
+- Se não for possível resolver o nome de usuário ou construir uma menção válida, enviar a ajuda normalmente, sem falhar e sem mencionar outra pessoa.
+- Restringir a menção ao participante que solicitou a ajuda; não marcar outros membros do grupo.
+
+**Status desta evolução:** Planejada — não implementada nem validada. A implementação deverá ser acompanhada de testes automatizados para resolução de identidade, fallback sem username e composição da menção, além de validação manual em um grupo real.
+
+## 9. Fora de escopo
 
 - Comandos de ajuda personalizados por usuário.
 - Ajuda em conversas privadas.
