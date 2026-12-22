@@ -50,7 +50,7 @@ O JID acima é apenas ilustrativo. A pasta `.auth` contém credenciais privadas 
 
 ## Comandos aceitos
 
-Os comandos devem estar explicitamente na legenda da própria mídia. A sintaxe canônica exige o ponto antes do modificador:
+Os comandos de criação devem estar explicitamente na legenda da própria mídia. `.help` é uma mensagem textual independente, aceita somente em grupos cadastrados em `AUTHORIZED_GROUPS`, e não exige nem processa mídia. A sintaxe canônica exige o ponto antes do modificador:
 
 | Comando | Entrada | Comportamento |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ Os comandos devem estar explicitamente na legenda da própria mídia. A sintaxe 
 | `.make .clean` | Imagem | Remove o fundo e envia sticker WebP estático. |
 | `.make .silent` | Vídeo MP4 | Gera e envia sticker WebP animado sem áudio. |
 | `.make .sound` | Vídeo MP4 com faixa de áudio válida | Gera WebP animado e OGG/Opus e envia ambos como uma única figurinha sonora Baileys. |
+| `.help` | Mensagem textual em grupo autorizado | Exibe a lista de comandos sem iniciar processamento de mídia. |
 
 Comandos desconhecidos, opções incompatíveis e combinações não previstas são rejeitados. As formas antigas `.make clean`, `.make silent` e `.make sound` não são a sintaxe canônica. Comandos enviados como resposta/citação a outra mensagem ainda não estão implementados.
 
@@ -81,6 +82,8 @@ O Redis e o Celery não são acessados diretamente pelo Gateway. Os arquivos bin
 - `AUTHORIZED_GROUPS` contém JIDs de grupos separados por vírgula; lista vazia significa default deny.
 - Grupos fora da allowlist são descartados antes de baixar a mídia ou chamar a API.
 - Dentro de grupos autorizados, somente mídias com comando explícito e válido na legenda são processadas.
+- Em grupos autorizados, a mensagem textual exata `.help` responde com a lista de comandos; essa resposta não chama a API Python nem cria job.
+- `.help` não responde em DMs, grupos não autorizados, eventos de histórico ou mensagens enviadas pela própria conta.
 - Imagens e vídeos sem comando são ignorados localmente: não há download, requisição à API Python, job Celery ou resposta no WhatsApp.
 - O Gateway ignora mensagens da própria conta e eventos de histórico para evitar processamento retroativo/involuntário.
 - A pasta `.auth`, tokens, QR Codes e credenciais não devem ser compartilhados nem versionados.
