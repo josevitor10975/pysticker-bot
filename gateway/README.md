@@ -58,7 +58,7 @@ Os comandos de criação devem estar explicitamente na legenda da própria mídi
 | `.make .clean` | Imagem | Remove o fundo e envia sticker WebP estático. |
 | `.make .silent` | Vídeo MP4 | Gera e envia sticker WebP animado sem áudio. |
 | `.make .sound` | Vídeo MP4 com faixa de áudio válida | Gera WebP animado e OGG/Opus e envia ambos como uma única figurinha sonora Baileys. |
-| `.help` | Mensagem textual em grupo autorizado | Exibe a lista de comandos sem iniciar processamento de mídia. |
+| `.help` | Mensagem textual em grupo autorizado | Exibe a lista de comandos e menciona o solicitante quando o username está disponível. |
 
 Comandos desconhecidos, opções incompatíveis e combinações não previstas são rejeitados. As formas antigas `.make clean`, `.make silent` e `.make sound` não são a sintaxe canônica. Comandos enviados como resposta/citação a outra mensagem ainda não estão implementados.
 
@@ -82,11 +82,17 @@ O Redis e o Celery não são acessados diretamente pelo Gateway. Os arquivos bin
 - `AUTHORIZED_GROUPS` contém JIDs de grupos separados por vírgula; lista vazia significa default deny.
 - Grupos fora da allowlist são descartados antes de baixar a mídia ou chamar a API.
 - Dentro de grupos autorizados, somente mídias com comando explícito e válido na legenda são processadas.
-- Em grupos autorizados, a mensagem textual exata `.help` responde com a lista de comandos; essa resposta não chama a API Python nem cria job.
+- Em grupos autorizados, a mensagem textual exata `.help` responde com a lista de comandos; quando o username do remetente está disponível, a resposta inclui uma menção nativa vinculada ao participante. Essa resposta não chama a API Python nem cria job.
 - `.help` não responde em DMs, grupos não autorizados, eventos de histórico ou mensagens enviadas pela própria conta.
 - Imagens e vídeos sem comando são ignorados localmente: não há download, requisição à API Python, job Celery ou resposta no WhatsApp.
 - O Gateway ignora mensagens da própria conta e eventos de histórico para evitar processamento retroativo/involuntário.
 - A pasta `.auth`, tokens, QR Codes e credenciais não devem ser compartilhados nem versionados.
+
+## Menção ao solicitante do comando `.help`
+
+O Gateway mantém em memória os usernames recebidos pelo evento `contacts.update` do Baileys 7.2.4. A resolução considera o identificador do remetente e, quando necessário, o mapeamento JID/LID disponibilizado pelo socket. A mensagem usa o campo nativo `mentions` do Baileys e o texto `@username`. Se o username não estiver disponível, for inválido ou a resolução falhar, a central é enviada sem menção. O nome de exibição (`pushName`) não é usado como substituto.
+
+A cache é atualizada quando um username é adicionado, alterado ou removido. A menção sempre aponta para o identificador do remetente da mensagem que solicitou a ajuda.
 
 ## Estado de validação — 18/12/2026
 

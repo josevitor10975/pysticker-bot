@@ -1,6 +1,6 @@
 # Requisito — Comando de ajuda do Gateway WhatsApp
 
-**Status:** Implementado e validado manualmente  
+**Status:** Implementado; menção nativa aguardando validação manual  
 **Escopo:** Gateway Node.js + Baileys  
 **Acesso:** exclusivamente em grupos presentes em `AUTHORIZED_GROUPS`
 
@@ -30,7 +30,7 @@ Não reconhecer `.help` como legenda de mídia, comando citado/respondido, parte
 
 ## 4. Resposta funcional
 
-Ao receber `.help` válido em grupo autorizado, o Gateway deve enviar uma mensagem textual ao mesmo grupo com:
+Ao receber `.help` válido em grupo autorizado, o Gateway deve enviar uma mensagem textual ao mesmo grupo. Quando o username do remetente estiver disponível e puder ser associado com segurança ao JID/LID de origem, a resposta também deve incluir uma menção nativa a esse participante. A mensagem contém:
 
 - Uma identificação breve do PySticker Bot.
 - A lista de comandos disponíveis.
@@ -68,8 +68,8 @@ A resposta deve ser curta, legível no WhatsApp e não deve prometer funcionalid
 6. `.help` na legenda de mídia não é interpretado como comando de ajuda nem autoriza processamento de mídia.
 7. Textos maiores, como `.help agora`, não são reconhecidos.
 8. A execução não faz download de mídia, chamada HTTP à API Python ou criação de job Celery.
-9. Os testes automatizados cobrem o reconhecimento e casos negativos do comando.
-10. A resposta real é validada em sessão WhatsApp conectada ao Gateway.
+9. Os testes automatizados cobrem o reconhecimento, casos negativos, cache de usernames, resolução JID/LID e fallback sem menção.
+10. A resposta real é validada em sessão WhatsApp conectada ao Gateway, incluindo a menção nativa quando o username estiver disponível.
 
 ## 7. Evidências de implementação e validação
 
@@ -82,20 +82,20 @@ A resposta deve ser curta, legível no WhatsApp e não deve prometer funcionalid
 
 A evidência manual confirma o envio e a apresentação da central no grupo. Ela não substitui testes específicos de todos os cenários de autorização e eventos de histórico.
 
-## 8. Próxima evolução planejada — menção ao solicitante
+## 8. Implementação da menção ao solicitante
 
-A próxima atualização do mesmo comando deverá mencionar a pessoa que enviou `.help`, usando uma menção nativa do WhatsApp e o nome de usuário/arroba associado à conta, quando essa informação estiver disponível.
+**Status:** Implementada no Gateway; validação manual pendente.
 
-Comportamento esperado:
+- O evento `contacts.update` mantém uma cache em memória dos usernames conhecidos, incluindo atualização e remoção explícita.
+- A resolução considera o JID/LID do participante e consulta o mapeamento do Baileys quando o username está associado ao identificador equivalente.
+- A resposta utiliza `mentions: [senderId]` e o texto `@username`, formando uma menção nativa vinculada ao remetente original.
+- Se o remetente não tiver identificador individual válido, o username não estiver disponível, a associação JID/LID não puder ser confirmada ou ocorrer erro na resolução, o comando continua funcionando e envia a ajuda sem menção.
+- O `pushName` não é tratado como username.
+- Nenhuma menção é criada para o JID do grupo ou para outro participante.
 
-- Identificar o remetente a partir dos metadados da mensagem recebida no grupo.
-- Resolver com segurança a identidade do participante, considerando os identificadores usados pelo WhatsApp, inclusive JID e LID quando aplicável.
-- Obter o nome de usuário do WhatsApp associado ao participante, quando disponível e suportado pela versão da biblioteca.
-- Enviar a central de ajuda com uma menção real vinculada ao identificador correto do participante; não apenas acrescentar o texto literal `@usuario`.
-- Se não for possível resolver o nome de usuário ou construir uma menção válida, enviar a ajuda normalmente, sem falhar e sem mencionar outra pessoa.
-- Restringir a menção ao participante que solicitou a ajuda; não marcar outros membros do grupo.
+**Testes automatizados adicionados:** cache de usernames, remoção de username, menção por JID, resolução por LID e JID equivalente, fallback sem username, falha de resolução e rejeição de identificadores/nomes inválidos.
 
-**Status desta evolução:** Planejada — não implementada nem validada. A implementação deverá ser acompanhada de testes automatizados para resolução de identidade, fallback sem username e composição da menção, além de validação manual em um grupo real.
+**Validação manual:** pendente. O comportamento real da menção deve ser confirmado em grupo WhatsApp conectado ao Gateway antes de registrar PASS para esta evolução.
 
 ## 9. Fora de escopo
 

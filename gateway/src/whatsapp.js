@@ -12,6 +12,7 @@ import {
   resolveHelpCommand,
 } from './media.js';
 import { HELP_MESSAGE } from './messages.js';
+import { resolveHelpMention, updateUsernameCache } from './help-mention.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
 import { sendAudioSticker } from './experiments/audio-sticker/send-audio-sticker.js';
 
@@ -29,6 +30,7 @@ export async function startWhatsAppGateway(config, logger) {
   let socket;
   let reconnectTimer;
   let stopping = false;
+  const usernames = new Map();
 
   async function handleIncomingMessage(message) {
     if (!message?.message || message.key?.fromMe) return;
@@ -41,8 +43,21 @@ export async function startWhatsAppGateway(config, logger) {
 
     if (resolveHelpCommand(message.message)) {
       try {
-        await socket.sendMessage(chatId, { text: HELP_MESSAGE });
-        logger.info({ chatId, messageId: message.key?.id }, 'Central de ajuda enviada.');
+        const senderId = message.key?.participant;
+        const mention = await resolveHelpMention({
+          senderId,
+          usernames,
+          lidMapping: socket.signalRepository?.lidMapping,
+        });
+        const response = mention
+          ? { text: `${mention.text}\n\n${HELP_MESSAGE}`, mentions: mention.mentions }
+          : { text: HELP_MESSAGE };
+
+        await socket.sendMessage(chatId, response);
+        logger.info(
+          { chatId, messageId: message.key?.id, mentioned: Boolean(mention) },
+          'Central de ajuda enviada.',
+        );
       } catch (error) {
         logger.error(
           { err: error, chatId, messageId: message.key?.id },
@@ -239,6 +254,10 @@ export async function startWhatsAppGateway(config, logger) {
     });
 
     socket.ev.on('creds.update', saveCreds);
+
+    socket.ev.on('contacts.update', (contacts) => {
+      updateUsernameCache(usernames, contacts);
+    });
 
     socket.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) {
