@@ -65,8 +65,24 @@ export function extractMedia(messageContent) {
 
 export function resolveCommand(caption) {
   const value = caption?.trim();
-  if (!value || !/^\.make(?:\s|$)/i.test(value)) return null;
+  if (!value || !/^\\.make(?:\\s|$)/i.test(value)) return null;
   return value;
+}
+
+export function resolveHelpCommand(messageContent) {
+  const content = unwrapMessageContent(messageContent);
+  if (!content || extractMedia(content)) return false;
+
+  const text = typeof content.conversation === 'string'
+    ? content.conversation
+    : content.extendedTextMessage?.text;
+
+  if (typeof text !== 'string') return false;
+
+  const contextInfo = content.extendedTextMessage?.contextInfo;
+  if (contextInfo?.quotedMessage) return false;
+
+  return /^\\.help$/i.test(text.trim());
 }
 
 export function isAuthorizedGroup(chatId, authorizedGroups) {
