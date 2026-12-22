@@ -9,7 +9,9 @@ import {
   getOriginMetadata,
   isAuthorizedGroup,
   resolveCommand,
+  resolveHelpCommand,
 } from './media.js';
+import { HELP_MESSAGE } from './messages.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
 import { sendAudioSticker } from './experiments/audio-sticker/send-audio-sticker.js';
 
@@ -34,6 +36,19 @@ export async function startWhatsAppGateway(config, logger) {
     const chatId = message.key?.remoteJid;
     if (!isAuthorizedGroup(chatId, config.authorizedGroups)) {
       logger.debug({ chatId }, 'Evento ignorado: grupo não autorizado.');
+      return;
+    }
+
+    if (resolveHelpCommand(message.message)) {
+      try {
+        await socket.sendMessage(chatId, { text: HELP_MESSAGE });
+        logger.info({ chatId, messageId: message.key?.id }, 'Central de ajuda enviada.');
+      } catch (error) {
+        logger.error(
+          { err: error, chatId, messageId: message.key?.id },
+          'Falha ao enviar a central de ajuda pelo WhatsApp.',
+        );
+      }
       return;
     }
 
