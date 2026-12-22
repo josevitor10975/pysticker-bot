@@ -5,6 +5,7 @@ import {
   getOriginMetadata,
   isAuthorizedGroup,
   resolveCommand,
+  resolveHelpCommand,
   unwrapMessageContent,
 } from '../src/media.js';
 
@@ -114,4 +115,31 @@ test('resolve somente reconhece a raiz do comando make e deixa opções para val
   assert.equal(resolveCommand('.make .clean'), '.make .clean');
   assert.equal(resolveCommand('.make sound'), '.make sound');
   assert.equal(resolveCommand('.make .sound extra'), '.make .sound extra');
+});
+
+test('reconhece .help isolado em mensagens de texto simples e estendidas', () => {
+  assert.equal(resolveHelpCommand({ conversation: '.help' }), true);
+  assert.equal(resolveHelpCommand({ conversation: '  .HELP  ' }), true);
+  assert.equal(resolveHelpCommand({ extendedTextMessage: { text: '.help' } }), true);
+  assert.equal(resolveHelpCommand({
+    ephemeralMessage: { message: { conversation: '.help' } },
+  }), true);
+});
+
+test('não reconhece .help em textos maiores, mensagens citadas ou legendas de mídia', () => {
+  assert.equal(resolveHelpCommand({ conversation: '.help agora' }), false);
+  assert.equal(resolveHelpCommand({ conversation: 'preciso de .help' }), false);
+  assert.equal(resolveHelpCommand({
+    extendedTextMessage: {
+      text: '.help',
+      contextInfo: { quotedMessage: { conversation: 'mensagem anterior' } },
+    },
+  }), false);
+  assert.equal(resolveHelpCommand({
+    imageMessage: { caption: '.help', mimetype: 'image/jpeg' },
+  }), false);
+  assert.equal(resolveHelpCommand({
+    videoMessage: { caption: '.help', mimetype: 'video/mp4' },
+  }), false);
+  assert.equal(resolveHelpCommand({}), false);
 });
