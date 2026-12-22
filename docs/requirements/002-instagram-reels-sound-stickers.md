@@ -2,7 +2,7 @@
 
 **Status:** Planejada — especificação documental; nenhuma implementação iniciada.  
 **Prioridade:** A definir.  
-**Comando:** `.make .sound` (com link de Reel público na mesma mensagem).
+**Comando:** `.make .sound` (URL do Reel público e comando na mesma mensagem textual do WhatsApp).
 
 ## 1. Objetivo
 
@@ -16,7 +16,8 @@ A funcionalidade amplia as formas de entrada de mídia. Não substitui nem alter
 
 - Links de Reels **públicos** do Instagram.
 - Acionamento explícito por `.make .sound`.
-- Recebimento do link e do comando na mesma mensagem do WhatsApp.
+- Recebimento de uma mensagem textual do WhatsApp contendo exatamente um link de Reel e o comando `.make .sound`.
+- Tratamento da mensagem textual por um caminho de entrada próprio no Gateway, separado do fluxo de mensagens com mídia anexada.
 - Validação do formato e do domínio antes de qualquer tentativa de extração.
 - Extração da mídia por um componente isolado do Gateway.
 - Verificação de que o resultado é um vídeo compatível e contém uma faixa de áudio válida.
@@ -35,25 +36,25 @@ A funcionalidade amplia as formas de entrada de mídia. Não substitui nem alter
 
 ## 3. Experiência esperada
 
-O participante envia, em uma única mensagem, um link de Reel público e o comando:
+O participante envia, em uma única mensagem textual, um link de Reel público seguido do comando:
 
 ```text
 https://www.instagram.com/reel/IDENTIFICADOR/
 .make .sound
 ```
 
-O Gateway reconhece o comando explícito, valida que há exatamente uma URL elegível e inicia a solicitação. O bot informa o recebimento e o processamento; após a conclusão e a confirmação da entrega, envia a figurinha sonora no chat de origem.
+O Gateway reconhece a mensagem textual pelo caminho de entrada específico para links, identifica o comando explícito e valida que há exatamente uma URL elegível. O bot informa o recebimento e o processamento; após a conclusão e a confirmação da entrega, envia a figurinha sonora no chat de origem. Mensagens comuns sem o comando não iniciam extração, download, chamadas à API ou jobs.
 
 O formato acima é uma proposta de entrada para a feature. A compatibilidade com variações de URL (por exemplo, links curtos ou parâmetros de compartilhamento) deverá ser definida e testada na implementação, sem aceitar domínios arbitrários.
 
 ## 4. Fluxo funcional proposto
 
-1. Baileys recebe a mensagem em um grupo autorizado.
-2. O Gateway identifica `.make .sound` e extrai a URL do texto da mensagem.
+1. Baileys recebe uma mensagem textual em um grupo autorizado.
+2. Um caminho de entrada específico do Gateway detecta a presença do comando `.make .sound` e extrai a URL do texto, sem alterar o caminho atual de mensagens com mídia anexada.
 3. O Gateway valida o esquema HTTPS, o host permitido e o formato de Reel suportado.
 4. Um serviço de extração independente obtém a mídia pública, sem autenticação e sem contornar restrições.
 5. O serviço aplica limites de tempo, tamanho e tipo de conteúdo e produz um arquivo temporário controlado.
-6. O Gateway encaminha o arquivo e os metadados de origem ao endpoint interno autenticado `POST /internal/v1/media`, reutilizando o contrato de intake existente quando tecnicamente compatível.
+6. O Gateway encaminha o arquivo extraído e os metadados de origem ao endpoint interno autenticado `POST /internal/v1/media`, reutilizando o contrato de intake existente. A entrada por URL é distinta no Gateway, mas converge para o mesmo intake e pipeline; não pressupõe um segundo pipeline nem um novo endpoint público.
 7. FastAPI, Celery e o worker processam o vídeo pelo pipeline já existente.
 8. O Gateway acompanha o job pelo Polling HTTP, recupera os artefatos e envia sticker e áudio juntos ao chat de origem.
 9. Os arquivos temporários da extração são removidos em caminhos de sucesso e falha.
@@ -64,7 +65,7 @@ A extração deve permanecer isolada do processamento Python. O extrator não de
 
 | Componente | Responsabilidade prevista |
 | --- | --- |
-| Gateway Node.js + Baileys | Reconhecer comando/link, aplicar autorização do grupo, validar a URL, preservar chat/remetente/mensagem e entregar o resultado. |
+| Gateway Node.js + Baileys | Manter o fluxo atual de mídia anexada e adicionar uma rota lógica de entrada para mensagens textuais com link + `.make .sound`; aplicar autorização do grupo, validar a URL, preservar chat/remetente/mensagem e entregar o resultado. |
 | Serviço de extração Instagram | Resolver e obter somente mídia pública elegível, aplicar limites e entregar arquivo temporário validado. |
 | FastAPI | Receber a mídia pelo contrato interno autenticado e delegar ao serviço compartilhado de intake. |
 | Celery + Redis | Executar e coordenar o processamento assíncrono existente. |
@@ -76,7 +77,9 @@ O local exato de execução do extrator (dentro do Gateway ou como módulo/servi
 ## 6. Regras e validações
 
 - O grupo deve estar em `AUTHORIZED_GROUPS`; a política continua sendo default-deny.
-- O comando `.make .sound` é obrigatório. Links sem comando não iniciam download nem criam jobs.
+- O comando `.make .sound` é obrigatório e deve estar na mesma mensagem textual que contém o link. Links sem comando não iniciam extração, download, chamadas à API nem jobs.
+- A nova entrada textual deve aceitar uma única URL elegível por mensagem; mensagens com múltiplos links ou múltiplas solicitações devem ser rejeitadas de forma segura.
+- A nova entrada não deve interceptar nem modificar o processamento atual de imagens e vídeos anexados ao WhatsApp.
 - Aceitar apenas HTTPS e hosts oficiais explicitamente permitidos para Instagram.
 - Rejeitar endereços IP, localhost, domínios internos e destinos não permitidos.
 - Validar novamente cada destino após redirecionamentos; impedir SSRF e acesso a redes privadas.
@@ -125,7 +128,9 @@ A implementação futura será considerada apta para validação quando:
 - [ ] Um link privado, removido ou indisponível é rejeitado sem tentativa de autenticação ou bypass.
 - [ ] URLs fora da allowlist, HTTP, IPs, localhost e destinos internos são rejeitados antes do download.
 - [ ] Downloads acima do limite, lentos ou redirecionados excessivamente são interrompidos com segurança.
-- [ ] Links enviados sem comando explícito não iniciam extração, chamadas à API ou jobs.
+- [ ] Mensagens com link sem comando explícito não iniciam extração, chamadas à API ou jobs.
+- [ ] Mensagens textuais com mais de um link elegível ou com múltiplas solicitações são rejeitadas sem iniciar processamento.
+- [ ] O novo caminho de entrada por URL não altera o fluxo de mídia anexada nem os comandos já validados.
 - [ ] Grupos não autorizados não iniciam extração nem chamadas à API.
 - [ ] Erros não expõem detalhes internos, credenciais ou informações sensíveis.
 - [ ] Arquivos temporários são removidos em sucesso e falha.
@@ -148,7 +153,7 @@ Nenhuma biblioteca, provedor ou técnica de extração está aprovada por esta e
 
 ## 11. Compatibilidade e impacto
 
-A feature deve ser aditiva. O fluxo atual de vídeo enviado diretamente pelo WhatsApp com `.make .sound` permanece inalterado. Não há, nesta etapa documental, mudanças em código, dependências, Dockerfiles, Compose, variáveis de ambiente, CI/CD ou infraestrutura.
+A feature deve ser aditiva. O Gateway terá dois caminhos lógicos de entrada: (1) o fluxo atual de mensagens com mídia anexada e comando na legenda; (2) o novo fluxo de mensagens textuais com URL de Reel e `.make .sound`. Ambos convergem para o intake autenticado e para o pipeline assíncrono existente. O fluxo atual de vídeo enviado diretamente pelo WhatsApp permanece inalterado. Não se prevê um segundo pipeline de processamento nem um novo endpoint público. Não há, nesta etapa documental, mudanças em código, dependências, Dockerfiles, Compose, variáveis de ambiente, CI/CD ou infraestrutura.
 
 ## 12. Definição de pronto da documentação
 
