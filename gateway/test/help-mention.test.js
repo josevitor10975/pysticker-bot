@@ -126,3 +126,43 @@ test('não usa pushName, grupo ou identificador inválido como username', () => 
     usernames,
   }), null);
 });
+
+
+test('diagnostica fonte da menção sem expor identificadores ou usernames', async () => {
+  const { inspectHelpMentionSources } = await import('../src/help-mention.js');
+  const senderId = '5511999999999@s.whatsapp.net';
+  const diagnostics = inspectHelpMentionSources({
+    senderId,
+    alternateSenderId: '123456789@lid',
+    username: undefined,
+    usernames: new Map([['123456789@lid', 'jose.vitor']]),
+  });
+
+  assert.deepEqual(diagnostics, {
+    senderIdPresent: true,
+    senderIdType: 'jid',
+    alternateSenderIdPresent: true,
+    alternateSenderIdType: 'lid',
+    messageUsernamePresent: false,
+    messageUsernameValid: false,
+    senderCacheHit: false,
+    alternateCacheHit: true,
+    source: 'cache_alternate',
+  });
+  assert.equal(JSON.stringify(diagnostics).includes(senderId), false);
+  assert.equal(JSON.stringify(diagnostics).includes('jose.vitor'), false);
+});
+
+test('diagnostica ausência de username e cache sem revelar dados pessoais', async () => {
+  const { inspectHelpMentionSources } = await import('../src/help-mention.js');
+  const diagnostics = inspectHelpMentionSources({
+    senderId: '123456789@lid',
+    usernames: new Map(),
+  });
+
+  assert.equal(diagnostics.senderIdType, 'lid');
+  assert.equal(diagnostics.messageUsernameValid, false);
+  assert.equal(diagnostics.senderCacheHit, false);
+  assert.equal(diagnostics.alternateCacheHit, false);
+  assert.equal(diagnostics.source, 'none');
+});
