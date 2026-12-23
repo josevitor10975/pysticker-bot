@@ -6,6 +6,10 @@ function isUserJid(value) {
       || value.endsWith('@hosted.lid') || value.endsWith('@hosted'));
 }
 
+function isValidUsername(value) {
+  return typeof value === 'string' && USERNAME_PATTERN.test(value);
+}
+
 export function updateUsernameCache(cache, contacts) {
   for (const contact of contacts || []) {
     if (!isUserJid(contact?.id)) continue;
@@ -17,7 +21,7 @@ export function updateUsernameCache(cache, contacts) {
       continue;
     }
 
-    if (typeof contact.username === 'string' && USERNAME_PATTERN.test(contact.username)) {
+    if (isValidUsername(contact.username)) {
       cache.set(contact.id, contact.username);
     } else {
       cache.delete(contact.id);
@@ -25,8 +29,22 @@ export function updateUsernameCache(cache, contacts) {
   }
 }
 
-export function resolveHelpMention({ senderId, alternateSenderId, usernames }) {
-  if (!isUserJid(senderId) || !(usernames instanceof Map)) return null;
+export function resolveHelpMention({
+  senderId,
+  alternateSenderId,
+  username,
+  usernames,
+}) {
+  if (!isUserJid(senderId)) return null;
+
+  // The message key is the freshest source: it identifies the username
+  // associated with the participant who sent this exact message.
+  if (isValidUsername(username)) {
+    return { text: `@${username}`, mentions: [senderId] };
+  }
+
+  // contacts.update is only a fallback when the message has no usable username.
+  if (!(usernames instanceof Map)) return null;
 
   const candidateIds = [senderId];
   if (isUserJid(alternateSenderId) && !candidateIds.includes(alternateSenderId)) {
@@ -34,9 +52,9 @@ export function resolveHelpMention({ senderId, alternateSenderId, usernames }) {
   }
 
   for (const candidateId of candidateIds) {
-    const username = usernames.get(candidateId);
-    if (typeof username === 'string' && USERNAME_PATTERN.test(username)) {
-      return { text: `@${username}`, mentions: [senderId] };
+    const cachedUsername = usernames.get(candidateId);
+    if (isValidUsername(cachedUsername)) {
+      return { text: `@${cachedUsername}`, mentions: [senderId] };
     }
   }
 

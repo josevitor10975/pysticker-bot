@@ -47,6 +47,7 @@ export async function startWhatsAppGateway(config, logger) {
         const mention = resolveHelpMention({
           senderId,
           alternateSenderId: message.key?.participantAlt,
+          username: message.key?.participantUsername,
           usernames,
         });
         const response = mention

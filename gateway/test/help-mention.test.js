@@ -25,9 +25,41 @@ test('preserva username em atualização parcial de contato sem campo username',
   assert.equal(usernames.get('123456789@lid'), 'usuario_lid');
 });
 
-test('constrói menção nativa para remetente identificado por JID', async () => {
+test('prioriza participantUsername da mensagem sem depender do cache', () => {
   const senderId = '5511999999999@s.whatsapp.net';
-  const result = await resolveHelpMention({
+  const result = resolveHelpMention({
+    senderId,
+    username: 'jose.vitor',
+  });
+
+  assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
+});
+
+test('prioriza username da mensagem sobre valor antigo no cache', () => {
+  const senderId = '5511999999999@s.whatsapp.net';
+  const result = resolveHelpMention({
+    senderId,
+    username: 'username.atual',
+    usernames: new Map([[senderId, 'username.antigo']]),
+  });
+
+  assert.deepEqual(result, { text: '@username.atual', mentions: [senderId] });
+});
+
+test('usa cache quando participantUsername está ausente ou inválido', () => {
+  const senderId = '5511999999999@s.whatsapp.net';
+  const result = resolveHelpMention({
+    senderId,
+    username: 'nome inválido',
+    usernames: new Map([[senderId, 'jose.vitor']]),
+  });
+
+  assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
+});
+
+test('constrói menção nativa para remetente identificado por JID usando cache', () => {
+  const senderId = '5511999999999@s.whatsapp.net';
+  const result = resolveHelpMention({
     senderId,
     usernames: new Map([[senderId, 'jose.vitor']]),
   });
@@ -59,8 +91,8 @@ test('resolve username pelo identificador alternativo quando remetente usa JID',
   assert.deepEqual(result, { text: '@jose.vitor', mentions: [senderId] });
 });
 
-test('usa fallback sem menção quando username não está disponível', async () => {
-  const result = await resolveHelpMention({
+test('usa fallback sem menção quando username não está disponível', () => {
+  const result = resolveHelpMention({
     senderId: '5511999999999@s.whatsapp.net',
     usernames: new Map(),
   });
@@ -77,18 +109,20 @@ test('usa fallback quando o identificador alternativo não está disponível', (
   assert.equal(result, null);
 });
 
-test('não usa pushName, grupo ou identificador inválido como username', async () => {
+test('não usa pushName, grupo ou identificador inválido como username', () => {
   const usernames = new Map([
     ['group@g.us', 'nome_grupo'],
     ['5511999999999@s.whatsapp.net', 'invalid username'],
   ]);
 
-  assert.equal(await resolveHelpMention({
+  assert.equal(resolveHelpMention({
     senderId: 'group@g.us',
+    username: 'nome_grupo',
     usernames,
   }), null);
-  assert.equal(await resolveHelpMention({
+  assert.equal(resolveHelpMention({
     senderId: '5511999999999@s.whatsapp.net',
+    username: 'invalid username',
     usernames,
   }), null);
 });

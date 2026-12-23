@@ -90,9 +90,9 @@ O Redis e o Celery não são acessados diretamente pelo Gateway. Os arquivos bin
 
 ## Menção ao solicitante do comando `.help`
 
-O Gateway mantém em memória os usernames recebidos pelo evento `contacts.update` do Baileys 7.2.4. A resolução considera o identificador do remetente e, quando necessário, o mapeamento JID/LID disponibilizado pelo socket. A mensagem usa o campo nativo `mentions` do Baileys e o texto `@username`. Se o username não estiver disponível, for inválido ou a resolução falhar, a central é enviada sem menção. O nome de exibição (`pushName`) não é usado como substituto.
+A resolução prioriza `message.key.participantUsername`, fornecido pelo Baileys junto à própria mensagem. Assim, a menção não depende de um evento de contato anterior. Se esse campo estiver ausente ou inválido, o Gateway consulta a cache em memória alimentada por `contacts.update`, considerando o JID/LID do remetente e, quando disponível, `participantAlt`.
 
-A cache é atualizada quando um username é adicionado, alterado ou removido. A menção sempre aponta para o identificador do remetente da mensagem que solicitou a ajuda.
+A cache é volátil, não usa Redis e não precisa sobreviver a reinicializações. Atualizações explícitas de username são aplicadas; remoções explícitas limpam a entrada; atualizações parciais sem o campo `username` preservam o valor conhecido. Se nenhuma fonte fornecer um username válido, a central é enviada sem menção. O nome de exibição (`pushName`) não é usado como substituto. A menção sempre aponta para o identificador do remetente original da mensagem.
 
 ## Estado de validação — 18/12/2026
 
