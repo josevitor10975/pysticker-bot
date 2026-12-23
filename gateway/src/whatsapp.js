@@ -12,7 +12,7 @@ import {
   resolveHelpCommand,
 } from './media.js';
 import { HELP_MESSAGE } from './messages.js';
-import { resolveHelpMention, updateUsernameCache } from './help-mention.js';
+import { inspectHelpMentionSources, resolveHelpMention, updateUsernameCache } from './help-mention.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
 import { sendAudioSticker } from './experiments/audio-sticker/send-audio-sticker.js';
 
@@ -44,10 +44,18 @@ export async function startWhatsAppGateway(config, logger) {
     if (resolveHelpCommand(message.message)) {
       try {
         const senderId = message.key?.participant;
+        const alternateSenderId = message.key?.participantAlt;
+        const username = message.key?.participantUsername;
+        const mentionDiagnostics = inspectHelpMentionSources({
+          senderId,
+          alternateSenderId,
+          username,
+          usernames,
+        });
         const mention = resolveHelpMention({
           senderId,
-          alternateSenderId: message.key?.participantAlt,
-          username: message.key?.participantUsername,
+          alternateSenderId,
+          username,
           usernames,
         });
         const response = mention
@@ -56,7 +64,15 @@ export async function startWhatsAppGateway(config, logger) {
 
         await socket.sendMessage(chatId, response);
         logger.info(
-          { chatId, messageId: message.key?.id, mentioned: Boolean(mention) },
+          {
+            chatId,
+            messageId: message.key?.id,
+            mentioned: Boolean(mention),
+            mentionDiagnostics: {
+              ...mentionDiagnostics,
+              cacheSize: usernames.size,
+            },
+          },
           'Central de ajuda enviada.',
         );
       } catch (error) {
