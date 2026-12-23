@@ -60,3 +60,49 @@ export function resolveHelpMention({
 
   return null;
 }
+
+
+function identifierType(value) {
+  if (typeof value !== 'string') return 'missing';
+  if (value.endsWith('@s.whatsapp.net')) return 'jid';
+  if (value.endsWith('@lid')) return 'lid';
+  if (value.endsWith('@hosted.lid')) return 'hosted_lid';
+  if (value.endsWith('@hosted')) return 'hosted';
+  return 'other';
+}
+
+export function inspectHelpMentionSources({
+  senderId,
+  alternateSenderId,
+  username,
+  usernames,
+}) {
+  const senderIdValid = isUserJid(senderId);
+  const alternateSenderIdValid = isUserJid(alternateSenderId);
+  const cache = usernames instanceof Map ? usernames : null;
+  const senderCacheHit = Boolean(
+    senderIdValid && isValidUsername(cache?.get(senderId)),
+  );
+  const alternateCacheHit = Boolean(
+    alternateSenderIdValid && isValidUsername(cache?.get(alternateSenderId)),
+  );
+  const messageUsernameValid = isValidUsername(username);
+
+  let source = 'none';
+  if (!senderIdValid) source = 'invalid_sender';
+  else if (messageUsernameValid) source = 'message';
+  else if (senderCacheHit) source = 'cache_sender';
+  else if (alternateCacheHit) source = 'cache_alternate';
+
+  return {
+    senderIdPresent: typeof senderId === 'string',
+    senderIdType: identifierType(senderId),
+    alternateSenderIdPresent: typeof alternateSenderId === 'string',
+    alternateSenderIdType: identifierType(alternateSenderId),
+    messageUsernamePresent: typeof username === 'string',
+    messageUsernameValid,
+    senderCacheHit,
+    alternateCacheHit,
+    source,
+  };
+}
