@@ -1,4 +1,6 @@
-const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/i;
+const USERNAME_PATTERN = /^[a-z0-9._]{3,35}$/i;
+const RESERVED_USERNAMES = new Set(['whatsapp', 'instagram', 'facebook', 'oculus']);
+const DOMAIN_SUFFIX_PATTERN = /\.(com|org|net|edu|gov|mil|int|biz|info|name|pro|br)$/i;
 
 function isUserJid(value) {
   return typeof value === 'string'
@@ -7,16 +9,24 @@ function isUserJid(value) {
 }
 
 function isValidUsername(value) {
-  return typeof value === 'string' && USERNAME_PATTERN.test(value);
+  if (typeof value !== 'string' || !USERNAME_PATTERN.test(value)) return false;
+
+  const normalized = value.toLowerCase();
+  return /[a-z]/i.test(value)
+    && !normalized.startsWith('.')
+    && !normalized.endsWith('.')
+    && !normalized.includes('..')
+    && !normalized.startsWith('www.')
+    && !DOMAIN_SUFFIX_PATTERN.test(normalized)
+    && !RESERVED_USERNAMES.has(normalized);
 }
 
 export function updateUsernameCache(cache, contacts) {
   for (const contact of contacts || []) {
     if (!isUserJid(contact?.id)) continue;
-
     if (!Object.hasOwn(contact, 'username')) continue;
 
-    if (contact.username === undefined) {
+    if (contact.username === undefined || contact.username === null) {
       cache.delete(contact.id);
       continue;
     }
@@ -37,13 +47,10 @@ export function resolveHelpMention({
 }) {
   if (!isUserJid(senderId)) return null;
 
-  // The message key is the freshest source: it identifies the username
-  // associated with the participant who sent this exact message.
   if (isValidUsername(username)) {
     return { text: `@${username}`, mentions: [senderId] };
   }
 
-  // contacts.update is only a fallback when the message has no usable username.
   if (!(usernames instanceof Map)) return null;
 
   const candidateIds = [senderId];
@@ -61,6 +68,60 @@ export function resolveHelpMention({
   return null;
 }
 
+/**
+ * Resolve a help mention from the message, the in-memory contact cache, and
+ * finally Baileys' active username lookup. The lookup is deliberately
+ * best-effort: it must never prevent the help response from being sent.
+ */
+export async function resolveHelpMentionWithLookup({
+  socket,
+  senderId,
+  alternateSenderId,
+  username,
+  usernames,
+}) {
+  const cachedMention = resolveHelpMention({
+    senderId,
+    alternateSenderId,
+    username,
+    usernames,
+  });
+
+  if (cachedMention) {
+    return { mention: cachedMention, lookupStatus: 'not_needed' };
+  }
+
+  if (!isUserJid(senderId) || typeof socket?.fetchUsernames !== 'function') {
+    return { mention: null, lookupStatus: 'unavailable' };
+  }
+
+  try {
+    const results = await socket.fetchUsernames(senderId);
+    const matchingResult = Array.isArray(results)
+      ? results.find((item) => item?.id === senderId)
+      : undefined;
+
+    if (!matchingResult) {
+      return { mention: null, lookupStatus: 'no_match' };
+    }
+
+    if (typeof matchingResult.username !== 'string' || !matchingResult.username) {
+      return { mention: null, lookupStatus: 'not_found' };
+    }
+
+    if (!isValidUsername(matchingResult.username)) {
+      return { mention: null, lookupStatus: 'invalid_username' };
+    }
+
+    usernames?.set(senderId, matchingResult.username);
+    return {
+      mention: { text: `@${matchingResult.username}`, mentions: [senderId] },
+      lookupStatus: 'found',
+    };
+  } catch {
+    return { mention: null, lookupStatus: 'error' };
+  }
+}
 
 function identifierType(value) {
   if (typeof value !== 'string') return 'missing';
