@@ -12,7 +12,7 @@ import {
   resolveHelpCommand,
 } from './media.js';
 import { HELP_MESSAGE } from './messages.js';
-import { inspectHelpMentionSources, resolveHelpMention, updateUsernameCache } from './help-mention.js';
+import { inspectHelpMentionSources, resolveHelpMentionWithLookup, updateUsernameCache } from './help-mention.js';
 import { downloadJobOutput, enqueueMedia, waitForJob } from './python-api.js';
 import { sendAudioSticker } from './experiments/audio-sticker/send-audio-sticker.js';
 
@@ -52,7 +52,8 @@ export async function startWhatsAppGateway(config, logger) {
           username,
           usernames,
         });
-        const mention = resolveHelpMention({
+        const { mention, lookupStatus } = await resolveHelpMentionWithLookup({
+          socket,
           senderId,
           alternateSenderId,
           username,
@@ -70,7 +71,7 @@ export async function startWhatsAppGateway(config, logger) {
             mentioned: Boolean(mention),
             mentionDiagnostics: {
               ...mentionDiagnostics,
-              cacheSize: usernames.size,
+              cacheSize: usernames.size,\n              lookupStatus,
             },
           },
           'Central de ajuda enviada.',
