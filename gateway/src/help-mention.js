@@ -1,6 +1,6 @@
 const USERNAME_PATTERN = /^[a-z0-9._]{3,35}$/i;
 const RESERVED_USERNAMES = new Set(['whatsapp', 'instagram', 'facebook', 'oculus']);
-const DOMAIN_SUFFIX_PATTERN = /\.(com|org|net|edu|gov|mil|int|biz|info|name|pro|br)$/i;
+const DOMAIN_SUFFIX_PATTERN = /\\.(com|org|net|edu|gov|mil|int|biz|info|name|pro|br)$/i;
 
 function isUserJid(value) {
   return typeof value === 'string'
@@ -95,29 +95,41 @@ export async function resolveHelpMentionWithLookup({
     return { mention: null, lookupStatus: 'unavailable' };
   }
 
-  try {
-    const results = await socket.fetchUsernames(senderId);
-    const matchingResult = Array.isArray(results)
-      ? results.find((item) => item?.id === senderId)
-      : undefined;
+  const candidateIds = [senderId];
+  if (isUserJid(alternateSenderId) && !candidateIds.includes(alternateSenderId)) {
+    candidateIds.push(alternateSenderId);
+  }
 
-    if (!matchingResult) {
+  try {
+    // Baileys accepts multiple JIDs. Query both identities together because
+    // the returned username record may be keyed by participantAlt (JID),
+    // even when the message sender is represented by a LID.
+    const results = await socket.fetchUsernames(...candidateIds);
+    const matchingResults = Array.isArray(results)
+      ? results.filter((item) => candidateIds.includes(item?.id))
+      : [];
+
+    if (matchingResults.length === 0) {
       return { mention: null, lookupStatus: 'no_match' };
     }
 
-    if (typeof matchingResult.username !== 'string' || !matchingResult.username) {
+    const validResult = matchingResults.find((item) => isValidUsername(item?.username));
+    if (validResult) {
+      usernames?.set(validResult.id, validResult.username);
+      return {
+        mention: { text: `@${validResult.username}`, mentions: [senderId] },
+        lookupStatus: 'found',
+      };
+    }
+
+    const hasMissingUsername = matchingResults.some(
+      (item) => item?.username === null || item?.username === undefined || item?.username === '',
+    );
+    if (hasMissingUsername) {
       return { mention: null, lookupStatus: 'not_found' };
     }
 
-    if (!isValidUsername(matchingResult.username)) {
-      return { mention: null, lookupStatus: 'invalid_username' };
-    }
-
-    usernames?.set(senderId, matchingResult.username);
-    return {
-      mention: { text: `@${matchingResult.username}`, mentions: [senderId] },
-      lookupStatus: 'found',
-    };
+    return { mention: null, lookupStatus: 'invalid_username' };
   } catch {
     return { mention: null, lookupStatus: 'error' };
   }
