@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveHelpMention, updateUsernameCache } from '../src/help-mention.js';
+import { resolveHelpMention, resolveHelpMentionWithLookup, updateUsernameCache } from '../src/help-mention.js';
 
 test('armazena usernames recebidos em contacts.update', () => {
   const usernames = new Map();
@@ -165,4 +165,94 @@ test('diagnostica ausência de username e cache sem revelar dados pessoais', asy
   assert.equal(diagnostics.senderCacheHit, false);
   assert.equal(diagnostics.alternateCacheHit, false);
   assert.equal(diagnostics.source, 'none');
+});
+
+
+test('consulta username ativamente pelo LID quando mensagem e cache não informam', async () => {
+  const senderId = '123456789@lid';
+  const usernames = new Map();
+  const socket = {
+    fetchUsernames: async (...ids) => {
+      assert.deepEqual(ids, [senderId]);
+      return [{ id: senderId, username: 'jose.vitor' }];
+    },
+  };
+
+  const result = await resolveHelpMentionWithLookup({
+    socket, senderId, usernames,
+  });
+
+  assert.deepEqual(result, {
+    mention: { text: '@jose.vitor', mentions: [senderId] },
+    lookupStatus: 'found',
+  });
+  assert.equal(usernames.get(senderId), 'jose.vitor');
+});
+
+test('não consulta Baileys quando username já está disponível na mensagem ou cache', async () => {
+  const senderId = '123456789@lid';
+  const socket = { fetchUsernames: async () => { throw new Error('não deveria consultar'); } };
+
+  const fromMessage = await resolveHelpMentionWithLookup({
+    socket, senderId, username: 'jose.vitor', usernames: new Map(),
+  });
+  const fromCache = await resolveHelpMentionWithLookup({
+    socket, senderId, usernames: new Map([[senderId, 'jose.vitor']]),
+  });
+
+  assert.equal(fromMessage.lookupStatus, 'not_needed');
+  assert.equal(fromCache.lookupStatus, 'not_needed');
+});
+
+test('trata username null como ausência confirmada sem interromper o comando', async () => {
+  const senderId = '123456789@lid';
+  const result = await resolveHelpMentionWithLookup({
+    socket: { fetchUsernames: async () => [{ id: senderId, username: null }] },
+    senderId,
+    usernames: new Map(),
+  });
+
+  assert.deepEqual(result, { mention: null, lookupStatus: 'not_found' });
+});
+
+test('distingue resultado sem correspondência de username ausente', async () => {
+  const result = await resolveHelpMentionWithLookup({
+    socket: { fetchUsernames: async () => [] },
+    senderId: '123456789@lid',
+    usernames: new Map(),
+  });
+
+  assert.deepEqual(result, { mention: null, lookupStatus: 'no_match' });
+});
+
+test('falha na consulta ativa não impede resposta sem menção', async () => {
+  const result = await resolveHelpMentionWithLookup({
+    socket: { fetchUsernames: async () => { throw new Error('offline'); } },
+    senderId: '123456789@lid',
+    usernames: new Map(),
+  });
+
+  assert.deepEqual(result, { mention: null, lookupStatus: 'error' });
+});
+
+test('não tenta consulta ativa sem identificador individual válido', async () => {
+  const result = await resolveHelpMentionWithLookup({
+    socket: { fetchUsernames: async () => { throw new Error('não deveria consultar'); } },
+    senderId: '120363000@g.us',
+    usernames: new Map(),
+  });
+
+  assert.deepEqual(result, { mention: null, lookupStatus: 'unavailable' });
+});
+
+test('aceita username entre 31 e 35 caracteres e rejeita formatos incompatíveis', () => {
+  const senderId = '123456789@lid';
+  const longUsername = 'a'.repeat(35);
+  assert.deepEqual(resolveHelpMention({
+    senderId, username: longUsername,
+  }), { text: `@${longUsername}`, mentions: [senderId] });
+
+  for (const username of ['.inicio', 'fim.', 'duplo..ponto', 'www.site', 'site.com', 'whatsapp']) {
+    assert.equal(resolveHelpMention({ senderId, username }), null, username);
+  }
 });
