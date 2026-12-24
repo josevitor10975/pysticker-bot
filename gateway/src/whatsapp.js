@@ -71,7 +71,8 @@ export async function startWhatsAppGateway(config, logger) {
             mentioned: Boolean(mention),
             mentionDiagnostics: {
               ...mentionDiagnostics,
-              cacheSize: usernames.size,\n              lookupStatus,
+              cacheSize: usernames.size,
+              lookupStatus,
             },
           },
           'Central de ajuda enviada.',
