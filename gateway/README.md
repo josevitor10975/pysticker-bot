@@ -90,9 +90,9 @@ O Redis e o Celery não são acessados diretamente pelo Gateway. Os arquivos bin
 
 ## Menção ao solicitante do comando `.help`
 
-A resolução prioriza `message.key.participantUsername`, fornecido pelo Baileys junto à própria mensagem. Assim, a menção não depende de um evento de contato anterior. Se esse campo estiver ausente ou inválido, o Gateway consulta a cache em memória alimentada por `contacts.update`, considerando o JID/LID do remetente e, quando disponível, `participantAlt`.
+A resolução prioriza `message.key.participantUsername`, fornecido pelo Baileys junto à própria mensagem. Se esse campo estiver ausente ou inválido, consulta a cache em memória alimentada por `contacts.update`, considerando o JID/LID do remetente e, quando disponível, `participantAlt`. Se a cache também não resolver, o Gateway tenta `socket.fetchUsernames(senderId)` (Baileys 7.2.4) usando o identificador individual principal, priorizando o LID quando esse for o `participant` recebido.
 
-A cache é volátil, não usa Redis e não precisa sobreviver a reinicializações. Atualizações explícitas de username são aplicadas; remoções explícitas limpam a entrada; atualizações parciais sem o campo `username` preservam o valor conhecido. Se nenhuma fonte fornecer um username válido, a central é enviada sem menção. O nome de exibição (`pushName`) não é usado como substituto. A menção sempre aponta para o identificador do remetente original da mensagem.
+A cache é volátil, não usa Redis e não precisa sobreviver a reinicializações. Atualizações explícitas de username são aplicadas; remoções explícitas limpam a entrada; atualizações parciais sem o campo `username` preservam o valor conhecido. Uma consulta ativa bem-sucedida também atualiza a cache. Se o WhatsApp confirmar username nulo, não houver correspondência ou a consulta falhar, a central é enviada sem menção; a consulta nunca bloqueia o envio da ajuda. O nome de exibição (`pushName`) não é usado como substituto. A menção sempre aponta para o identificador do remetente original da mensagem.
 
 ## Estado de validação — 18/12/2026
 
