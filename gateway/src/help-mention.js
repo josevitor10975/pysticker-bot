@@ -105,6 +105,21 @@ export async function resolveHelpMentionWithLookup({
     // the returned username record may be keyed by participantAlt (JID),
     // even when the message sender is represented by a LID.
     const results = await socket.fetchUsernames(...candidateIds);
+    console.log('[HELP USERNAME LOOKUP]', {
+      isArray: Array.isArray(results),
+      count: Array.isArray(results) ? results.length : null,
+      results: Array.isArray(results)
+        ? results.map((item) => ({
+            keys: Object.keys(item ?? {}),
+            idType: typeof item?.id,
+            idDomain: typeof item?.id === 'string'
+              ? item.id.split('@').at(-1)
+              : null,
+            usernamePresent: typeof item?.username === 'string',
+            usernameType: typeof item?.username,
+          }))
+        : null,
+    });
     const matchingResults = Array.isArray(results)
       ? results.filter((item) => candidateIds.includes(item?.id))
       : [];
