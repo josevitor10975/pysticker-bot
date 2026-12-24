@@ -87,15 +87,15 @@ A evidência manual confirma o envio e a apresentação da central no grupo. Ela
 **Status:** Implementada no Gateway; validação manual pendente.
 
 - A resolução prioriza `message.key.participantUsername`, quando válido, pois esse campo acompanha a própria mensagem recebida e não depende de eventos anteriores.
-- Se `participantUsername` estiver ausente ou inválido, o Gateway consulta a cache em memória alimentada por `contacts.update`.
-- A cache aceita atualizações explícitas, remoções e atualizações parciais; não é persistida e é reconstruída durante a execução do Gateway.
+- Se `participantUsername` estiver ausente ou inválido, o Gateway consulta a cache em memória alimentada por `contacts.update`. Se ainda não houver correspondência, tenta uma consulta ativa best-effort com `socket.fetchUsernames(senderId)` do Baileys 7.2.4, usando o identificador individual principal (LID quando fornecido pelo evento).
+- A cache aceita atualizações explícitas, remoções e atualizações parciais; não é persistida e é reconstruída durante a execução do Gateway. Uma consulta ativa bem-sucedida também alimenta a cache.
 - Na consulta à cache, a resolução considera o JID/LID do participante e o identificador alternativo da mensagem (`participantAlt`) quando fornecido pelo Baileys.
 - A resposta utiliza `mentions: [senderId]` e o texto `@username`, formando uma menção nativa vinculada ao remetente original.
-- Se o remetente não tiver identificador individual válido, o username não estiver disponível, a associação JID/LID não puder ser confirmada ou ocorrer erro na resolução, o comando continua funcionando e envia a ajuda sem menção.
+- Se a consulta ativa retornar username nulo, não encontrar o identificador solicitado, não estiver disponível ou falhar, o comando continua funcionando e envia a ajuda sem menção. Os diagnósticos distinguem `found`, `not_found`, `no_match`, `invalid_username`, `unavailable` e `error`, sem registrar username ou identificadores.
 - O `pushName` não é tratado como username.
 - Nenhuma menção é criada para o JID do grupo ou para outro participante.
 
-**Testes automatizados adicionados:** username direto da mensagem sem cache, prioridade sobre valores antigos em cache, fallback para cache quando o campo direto está ausente ou inválido, atualização/remoção de cache, resolução por JID/LID e fallback sem menção. Todos os resultados de menção mantêm o identificador do remetente original.
+**Testes automatizados adicionados:** username direto da mensagem sem cache, prioridade sobre valores antigos em cache, fallback para cache, consulta ativa pelo identificador principal, username encontrado/nulo, resultado sem correspondência, exceção, ausência de identificador válido, validação de usernames e fallback sem menção. Todos os resultados de menção mantêm o identificador do remetente original.
 
 **Validação manual:** pendente. O comportamento real da menção deve ser confirmado em grupo WhatsApp conectado ao Gateway antes de registrar PASS para esta evolução.
 
