@@ -127,7 +127,6 @@ test('não usa pushName, grupo ou identificador inválido como username', () => 
   }), null);
 });
 
-
 test('diagnostica fonte da menção sem expor identificadores ou usernames', async () => {
   const { inspectHelpMentionSources } = await import('../src/help-mention.js');
   const senderId = '5511999999999@s.whatsapp.net';
@@ -167,7 +166,6 @@ test('diagnostica ausência de username e cache sem revelar dados pessoais', asy
   assert.equal(diagnostics.source, 'none');
 });
 
-
 test('consulta username ativamente pelo LID quando mensagem e cache não informam', async () => {
   const senderId = '123456789@lid';
   const usernames = new Map();
@@ -187,6 +185,49 @@ test('consulta username ativamente pelo LID quando mensagem e cache não informa
     lookupStatus: 'found',
   });
   assert.equal(usernames.get(senderId), 'jose.vitor');
+});
+
+test('resolve username quando Baileys retorna resultado associado ao JID alternativo', async () => {
+  const senderId = '123456789@lid';
+  const alternateSenderId = '5511999999999@s.whatsapp.net';
+  const usernames = new Map();
+  const socket = {
+    fetchUsernames: async (...ids) => {
+      assert.deepEqual(ids, [senderId, alternateSenderId]);
+      return [{ id: alternateSenderId, username: 'jose.vitor' }];
+    },
+  };
+
+  const result = await resolveHelpMentionWithLookup({
+    socket, senderId, alternateSenderId, usernames,
+  });
+
+  assert.deepEqual(result, {
+    mention: { text: '@jose.vitor', mentions: [senderId] },
+    lookupStatus: 'found',
+  });
+  assert.equal(usernames.get(alternateSenderId), 'jose.vitor');
+});
+
+test('prioriza qualquer username válido entre LID e JID alternativo', async () => {
+  const senderId = '123456789@lid';
+  const alternateSenderId = '5511999999999@s.whatsapp.net';
+  const result = await resolveHelpMentionWithLookup({
+    socket: {
+      fetchUsernames: async () => [
+        { id: senderId, username: null },
+        { id: alternateSenderId, username: 'jose.vitor' },
+      ],
+    },
+    senderId,
+    alternateSenderId,
+    usernames: new Map(),
+  });
+
+  assert.deepEqual(result, {
+    mention: { text: '@jose.vitor', mentions: [senderId] },
+    lookupStatus: 'found',
+  });
 });
 
 test('não consulta Baileys quando username já está disponível na mensagem ou cache', async () => {
