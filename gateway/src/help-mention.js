@@ -1,6 +1,6 @@
 const USERNAME_PATTERN = /^[a-z0-9._]{3,35}$/i;
 const RESERVED_USERNAMES = new Set(['whatsapp', 'instagram', 'facebook', 'oculus']);
-const DOMAIN_SUFFIX_PATTERN = /\\.(com|org|net|edu|gov|mil|int|biz|info|name|pro|br)$/i;
+const DOMAIN_SUFFIX_PATTERN = /\.(com|org|net|edu|gov|mil|int|biz|info|name|pro|br)$/i;
 
 function isUserJid(value) {
   return typeof value === 'string'
