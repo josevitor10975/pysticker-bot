@@ -45,5 +45,7 @@ export function loadConfig(env = process.env) {
     jobPollTimeoutMs: positiveInteger(env.JOB_POLL_TIMEOUT_MS, 300000, 'JOB_POLL_TIMEOUT_MS'),
     authDirectory: resolve(env.BAILEYS_AUTH_DIR || '.auth'),
     logLevel: env.LOG_LEVEL || 'info',
+    pairingUiToken: env.PAIRING_UI_TOKEN?.trim() || '',
+    pairingUiPort: positiveInteger(env.PAIRING_UI_PORT, 3000, 'PAIRING_UI_PORT'),
   };
 }
