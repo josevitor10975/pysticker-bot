@@ -24,7 +24,7 @@ export function renderTerminalQr(output) {
   };
 
   for (let index = 0; index < output.length;) {
-    if (output[index] === '\\u001b' && output[index + 1] === '[') {
+    if (output[index] === '\u001b' && output[index + 1] === '[') {
       const end = output.indexOf('m', index + 2);
       if (end !== -1) {
         flush();

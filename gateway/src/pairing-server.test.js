@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderTerminalQr, startPairingServer } from './pairing-server.js';
 
 test('renderTerminalQr preserves QR blocks and ANSI background colors', () => {
-  const html = renderTerminalQr('\\u001b[40m  \\u001b[47m██\\u001b[0m');
+  const html = renderTerminalQr('\u001b[40m  \u001b[47m██\u001b[0m');
   assert.match(html, /background:#111/);
   assert.match(html, /background:#fff/);
   assert.match(html, /██/);
@@ -34,7 +34,7 @@ test('pairing server requires its own Basic auth token and serves live state', a
     assert.equal(page.status, 200);
     assert.match(page.headers.get('cache-control'), /no-store/);
 
-    pairing.updateQr('\\u001b[40m██\\u001b[0m');
+    pairing.updateQr('\u001b[40m██\u001b[0m');
     const status = await fetch(`${baseUrl}/pairing/status`, {
       headers: { authorization },
     });
