@@ -68,6 +68,10 @@ services:
       JOB_POLL_TIMEOUT_MS: ${JOB_POLL_TIMEOUT_MS:-300000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BAILEYS_AUTH_DIR: /app/.auth
+      PAIRING_UI_TOKEN: ${PAIRING_UI_TOKEN:-}
+      PAIRING_UI_PORT: 3000
+    expose:
+      - "3000"
     volumes:
       - baileys_auth:/app/.auth
     depends_on:
