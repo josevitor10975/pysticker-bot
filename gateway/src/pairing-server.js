@@ -13,23 +13,41 @@ function escapeHtml(value) {
 
 export function renderTerminalQr(output) {
   let background = '#fff';
+  let foreground = '#111';
   let html = '';
   let text = '';
 
   const flush = () => {
     if (!text) return;
-    html += `<span style="background:${background}">${escapeHtml(text)}</span>`;
+    html += `<span style="background:${background};color:${foreground}">${escapeHtml(text)}</span>`;
     text = '';
   };
 
   for (let index = 0; index < output.length;) {
-    if (output[index] === '\u001b' && output[index + 1] === '[') {
+    if (output[index] === '\\u001b' && output[index + 1] === '[') {
       const end = output.indexOf('m', index + 2);
       if (end !== -1) {
         flush();
-        const code = output.slice(index + 2, end);
-        if (code === '40') background = '#111';
-        else if (code === '47' || code === '0' || code === '') background = '#fff';
+        const codes = output.slice(index + 2, end).split(';').map((code) => Number(code || 0));
+        for (const code of codes) {
+          if (code === 0) {
+            background = '#fff';
+            foreground = '#111';
+          } else if (code === 7) {
+            [background, foreground] = [foreground, background];
+          } else if (code === 27) {
+            background = '#fff';
+            foreground = '#111';
+          } else if (code === 30) {
+            foreground = '#111';
+          } else if (code === 37) {
+            foreground = '#fff';
+          } else if (code === 40) {
+            background = '#111';
+          } else if (code === 47) {
+            background = '#fff';
+          }
+        }
         index = end + 1;
         continue;
       }
