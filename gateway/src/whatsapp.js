@@ -4,6 +4,7 @@ import makeWASocket, {
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
+import { startPairingServer } from './pairing-server.js';
 import {
   extractMedia,
   getOriginMetadata,
@@ -31,6 +32,7 @@ export async function startWhatsAppGateway(config, logger) {
   let reconnectTimer;
   let stopping = false;
   const usernames = new Map();
+  const pairingServer = await startPairingServer(config, logger);
 
   async function handleIncomingMessage(message) {
     if (!message?.message || message.key?.fromMe) return;
@@ -281,11 +283,18 @@ export async function startWhatsAppGateway(config, logger) {
     socket.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) {
         logger.info('Leia o QR Code abaixo com o WhatsApp do número dedicado ao bot.');
-        qrcode.generate(qr, { small: true });
+        qrcode.generate(qr, { small: true }, (output) => {
+          pairingServer.updateQr(output);
+        });
       }
 
       if (connection === 'open') {
+        pairingServer.setConnected(true);
         logger.info('Gateway conectado ao WhatsApp.');
+      }
+
+      if (connection === 'close') {
+        pairingServer.setConnected(false);
       }
 
       if (connection === 'close' && !stopping) {
@@ -325,5 +334,6 @@ export async function startWhatsAppGateway(config, logger) {
     stopping = true;
     clearTimeout(reconnectTimer);
     socket?.end(new Error('Gateway encerrado pelo operador.'));
+    await pairingServer.stop();
   };
 }
