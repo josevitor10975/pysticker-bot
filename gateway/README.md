@@ -30,6 +30,29 @@ npm start
 
 Na primeira conexão, leia o QR Code exibido no terminal usando o WhatsApp do número dedicado ao bot. A sessão será armazenada no diretório definido por `BAILEYS_AUTH_DIR` (padrão: `.auth`) para reutilização nas próximas execuções.
 
+## Pareamento pelo navegador (produção)
+
+O Gateway pode disponibilizar uma página temporária para ler o QR Code do Baileys sem depender dos logs do container. A interface é servida pelo próprio processo Node.js em `/pairing` e consulta o estado a cada segundo. O QR exibido é atualizado quando o Baileys gera outro código e removido quando a conexão é estabelecida.
+
+Configure no ambiente do serviço `gateway`:
+
+```env
+PAIRING_UI_TOKEN=um-segredo-longo-e-exclusivo
+PAIRING_UI_PORT=3000
+```
+
+Use um segredo exclusivo para essa interface; não reutilize `INTERNAL_API_TOKEN`. Sem `PAIRING_UI_TOKEN`, a interface permanece desativada. Em produção, crie o token no gerenciador de senhas e configure-o como variável secreta no Dokploy.
+
+O Compose expõe a porta interna `3000` somente para permitir o roteamento do Dokploy. No painel, associe um domínio HTTPS ao serviço `gateway`, porta de container `3000`, e abra:
+
+```
+https://SEU-DOMINIO/pairing
+```
+
+O navegador solicitará usuário e senha via autenticação HTTP Basic. O usuário pode ser qualquer texto; informe o valor de `PAIRING_UI_TOKEN` como senha. Não publique essa rota sem token e HTTPS. Após conectar, a página informa o sucesso e remove o QR da tela. Feche a página depois do pareamento.
+
+A página e o endpoint de estado exigem autenticação, enviam cabeçalhos contra cache e não persistem QR Codes. O QR existe apenas em memória durante a conexão e não deve ser copiado, compartilhado ou registrado em logs. O token de pareamento não substitui a proteção de rede: mantenha o domínio restrito durante o procedimento de setup e remova o domínio/rota após autenticar, se não precisar dela continuamente.
+
 ## Localizar o JID de um grupo
 
 Para listar os grupos dos quais a conta conectada participa e localizar o grupo configurado em `TARGET_GROUP_NAME`, pare o Gateway principal (`Ctrl+C`) e execute:
