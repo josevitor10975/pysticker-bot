@@ -183,6 +183,7 @@ export async function startPairingServer({ pairingUiToken, pairingUiPort = 3000 
   logger.info({ port: pairingUiPort }, 'Interface protegida de pareamento disponível.');
   return {
     enabled: true,
+    port: server.address().port,
     updateQr(output) {
       state.connected = false;
       state.qrHtml = renderTerminalQr(output);
