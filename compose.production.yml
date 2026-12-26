@@ -3,10 +3,16 @@ services:
     image: ${PYSTICKER_PYTHON_IMAGE:-ghcr.io/josevitor10975/pysticker-python:latest}
     restart: unless-stopped
     init: true
-    env_file:
-      - .env.production
     environment:
-      ENABLE_DEV_ROUTES: "false"
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      JOB_CONTEXT_TTL_SECONDS: ${JOB_CONTEXT_TTL_SECONDS:-86400}
+      SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY is required}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
+      MAX_VIDEO_SECONDS: ${MAX_VIDEO_SECONDS:-6}
+      ENABLE_BACKGROUND_REMOVAL: ${ENABLE_BACKGROUND_REMOVAL:-true}
+      ENABLE_DEV_ROUTES: ${ENABLE_DEV_ROUTES:-false}
     expose:
       - "8000"
     healthcheck:
@@ -34,8 +40,14 @@ services:
       - --concurrency=1
     restart: unless-stopped
     init: true
-    env_file:
-      - .env.production
+    environment:
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      JOB_CONTEXT_TTL_SECONDS: ${JOB_CONTEXT_TTL_SECONDS:-86400}
+      SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY is required}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
+      MAX_VIDEO_SECONDS: ${MAX_VIDEO_SECONDS:-6}
+      ENABLE_BACKGROUND_REMOVAL: ${ENABLE_BACKGROUND_REMOVAL:-true}
     volumes:
       - rembg_models:/home/app/.u2net
     stop_grace_period: 60s
@@ -46,10 +58,15 @@ services:
     image: ${PYSTICKER_GATEWAY_IMAGE:-ghcr.io/josevitor10975/pysticker-gateway:latest}
     restart: unless-stopped
     init: true
-    env_file:
-      - .env.production
     environment:
       PYTHON_API_URL: http://api:8000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN is required}
+      AUTHORIZED_GROUPS: ${AUTHORIZED_GROUPS:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
+      API_TIMEOUT_MS: ${API_TIMEOUT_MS:-60000}
+      JOB_POLL_INTERVAL_MS: ${JOB_POLL_INTERVAL_MS:-2000}
+      JOB_POLL_TIMEOUT_MS: ${JOB_POLL_TIMEOUT_MS:-300000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       BAILEYS_AUTH_DIR: /app/.auth
     volumes:
       - baileys_auth:/app/.auth
