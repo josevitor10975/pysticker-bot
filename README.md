@@ -134,7 +134,7 @@ Em pushes para `master`, as imagens são publicadas no GitHub Container Registry
 
 Pull Requests executam testes e builds, mas não publicam imagens. A publicação usa o `GITHUB_TOKEN` com permissão `packages: write`; não requer PAT próprio. Os testes automatizados não precisam de credenciais reais do WhatsApp, Redis Cloud ou Supabase.
 
-**Limite atual:** existe CI e publicação automática no GHCR, mas ainda não existe CD. O workflow não acessa a VPS, não inicia uma sessão Baileys e não substitui os testes manuais de integração com WhatsApp.
+**Entrega contínua:** o GitHub Actions executa os testes e publica as imagens no GHCR. O Dokploy foi configurado para acompanhar o repositório e disparar a implantação a partir de pushes, mas essa etapa é distinta do workflow de CI. O GitHub Actions não acessa diretamente a VPS nem realiza, por si só, o pareamento da sessão Baileys. A implantação inicial foi realizada em uma VPS Hostinger KVM 2. Em 28/12/2026, essa VPS foi retirada do ar preventivamente após um incidente de segurança; portanto, a implantação existiu, mas o serviço não deve ser considerado atualmente disponível. A reconstrução da infraestrutura e a validação do ambiente com as credenciais rotacionadas permanecem pendentes.
 
 ---
 
@@ -147,8 +147,8 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | Etapa                               | Situação     | Escopo                                                                                                                                                                                    |
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
-| Etapa 2 — Processamento assíncrono  | Em andamento | Redis/Celery, Supabase Storage, contratos internos, gateway Baileys e processamento de imagem/vídeo/áudio implementados. Os seis cenários manuais de integração WhatsApp foram aprovados em 18/12/2026, incluindo envio e reprodução da figurinha sonora. Permanecem pendentes a expiração automática de `pending-media`, o Teste 5 (> 15 MB), a recuperação após reinício dos serviços e outras melhorias de confiabilidade. |
-| Etapa 3 — Confiabilidade e operação | Não iniciada | Idempotência, retries, recuperação, limpeza automática e monitoramento.                                                                                                                   |
+| Etapa 2 — Processamento assíncrono  | Em andamento | Pipeline de mídia, Celery/Redis, Supabase Storage e Gateway Baileys implementados e validados nos seis cenários manuais de 18/12/2026. Permanecem pendentes testes de limite, concorrência, idempotência, recuperação e limpeza automática. |
+| Etapa 3 — Confiabilidade e operação | Em andamento | A implantação inicial em VPS Hostinger KVM 2 via Dokploy foi concluída. A VPS foi isolada em 28/12/2026 após incidente de segurança; reconstrução, hardening, restauração e validação da operação ainda estão pendentes. Idempotência, retries, recuperação, limpeza automática e monitoramento também permanecem no backlog. |
 
 ### Infraestrutura e distribuição
 
@@ -158,13 +158,17 @@ Esta frente é acompanhada separadamente das etapas de confiabilidade funcional:
 - [x] Validar os builds das duas imagens no GitHub Actions.
 - [x] Publicar automaticamente as imagens no GHCR após os testes passarem em pushes na `master`.
 - [x] Criar `compose.production.yml` para API, worker e Gateway, mantendo Redis Cloud e Supabase como dependências externas.
-- [ ] Validar o pull e a inicialização das imagens em uma máquina Linux externa.
-- [ ] Contratar e configurar a VPS.
-- [ ] Realizar o primeiro deploy e validar health checks e comunicação entre serviços.
-- [ ] Parear o número dedicado ao bot e confirmar a persistência da sessão após recriação do Gateway.
-- [ ] Implementar deploy automatizado, verificação pós-deploy e rollback.
+- [x] Validar o pull e a inicialização das imagens em ambiente Linux de produção.
+- [x] Provisionar a VPS Hostinger KVM 2 e instalar Docker/Dokploy.
+- [x] Realizar a implantação inicial pelo Dokploy e validar a comunicação entre API, worker e Gateway.
+- [x] Configurar o domínio de acesso à interface de pareamento do Gateway e validar a sessão WhatsApp.
+- [x] Configurar o gatilho de implantação do Dokploy associado a pushes no repositório.
+- [ ] Reconstruir a VPS em ambiente limpo após o incidente de segurança de 28/12/2026.
+- [ ] Reaplicar e validar as credenciais rotacionadas, allowlists de rede e variáveis de produção.
+- [ ] Executar smoke tests e validar a persistência da sessão Baileys na nova infraestrutura.
+- [ ] Formalizar health checks pós-deploy, backup/restore e rollback testado.
 
-A publicação no GHCR não significa que a aplicação já esteja implantada ou operacional em uma VPS. Consulte [docs/deployment.md](docs/deployment.md) para o procedimento atual.
+A implantação inicial em VPS foi concluída; isso não significa disponibilidade atual. A VPS original foi colocada offline preventivamente em 28/12/2026 após um incidente de segurança. Consulte [docs/deployment.md](docs/deployment.md) para o histórico da implantação e o estado atual da recuperação.
 
 **Estado técnico atual:** os testes anteriores via Postman comprovaram o processamento isolado de imagem, áudio OGG/Opus e vídeo MP4. Em 18/12/2026, seis testes manuais realizados por uma participante externa validaram a integração real pelo WhatsApp: `.make`, `.make .clean`, `.make .silent`, `.make .sound` com áudio, `.make .sound` sem áudio e mídia sem comando. A figurinha sonora foi enviada em uma única mensagem e sua reprodução foi confirmada. As suítes automatizadas registradas anteriormente passaram com `npm test` (**16 testes**) e `python -m pytest -q tests` (**135 testes**) em 16/12/2026; esses números não representam uma nova execução em 18/12. Os registros anteriores permanecem abaixo como histórico. O webhook da WhatsApp Cloud API permanece como implementação legada e não faz parte do fluxo Baileys validado.
 
@@ -263,7 +267,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
 - [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.- [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
 - [x] Validar localmente a URL raiz do projeto e uma chave secreta válida no ambiente de desenvolvimento.
-- [ ] Configurar e validar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` em cada ambiente de produção/execução (API e worker, quando separados).
+- [x] Configurar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no ambiente de produção da implantação inicial. Após a rotação de credenciais em 28/12/2026, reaplicar e validar os novos valores durante a reconstrução da infraestrutura.
 
 **Implementação do Storage:**
 
@@ -287,7 +291,7 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 A implementação de armazenamento do webhook legado está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. Esse caminho da WhatsApp Cloud API continua síncrono: recebe/baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Ele não representa o fluxo Baileys atualmente validado, que utiliza `POST /internal/v1/media`, Celery/Redis, Polling HTTP e endpoints internos autenticados para recuperar e entregar o WebP.
 
 **MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código identifica as saídas `sticker.webp` (`image/webp`) e `audio.ogg` (`audio/ogg`). O processamento assíncrono de vídeo MP4, incluindo geração do WebP animado, extração do áudio e armazenamento dos dois resultados, já foi validado pela rota de desenvolvimento. A validação pelo webhook e a entrega desses arquivos ao WhatsApp continuam pendentes.
-**Nota sobre as credenciais:** a URL raiz do projeto e uma chave secreta válida foram confirmadas no ambiente local por meio de operações reais no Storage. A configuração dos demais ambientes de execução (por exemplo, API e worker em produção) continua pendente. Os valores reais nunca devem ser versionados.
+**Nota sobre as credenciais:** as credenciais do Supabase foram utilizadas no ambiente de produção inicial. Após o incidente de segurança de 28/12/2026, as credenciais antigas foram revogadas/rotacionadas; a aplicação dos novos valores no ambiente reconstruído e a validação de API e worker ainda precisam ser concluídas. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
 
@@ -497,9 +501,9 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Validar a conexão por QR Code com uma sessão real do WhatsApp e autenticar a conta Baileys (confirmado em 16/12/2026).
 - [x] Validar o recebimento de mídias reais pelo gateway em sessão WhatsApp (imagem, vídeo e áudio; confirmação ponta a ponta em 16–18/12/2026).
 
-**Limites da primeira versão:** o comando é lido da legenda da mídia; comandos enviados como resposta a outra mensagem e os modos `.make silent` / `.make sound` ainda não foram integrados ao gateway.
+**Limites conhecidos:** o comando de criação deve estar na legenda da própria mídia; comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado. Os modos `.make .silent` e `.make .sound` estão integrados e foram validados em sessão real.
 
-**Critério de conclusão:** a implementação do serviço está concluída. A validação operacional depende da execução local, da autenticação por QR Code e do recebimento real de mídia.
+**Critério de conclusão:** a integração Baileys foi validada em sessão real e posteriormente implantada na VPS. A disponibilidade atual está suspensa enquanto a infraestrutura é reconstruída após o incidente de segurança de 28/12/2026.
 
 #### 2.7 — Integrar o recebimento real ao fluxo Celery
 
@@ -516,33 +520,32 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Configurar o token compartilhado e comprovar uma chamada real originada pelo gateway (HTTP 202; 16/12/2026).
 - [x] Confirmar, nessa execução, o contexto no Redis e o consumo da tarefa pelo Celery a partir de mídia recebida no WhatsApp; conclusão acompanhada pelo Gateway via Polling HTTP (16/12/2026).
 
-**Critério de conclusão:** a implementação do endpoint e do cliente está concluída, mas a integração operacional ponta a ponta ainda depende da validação local com uma sessão real do WhatsApp.
+**Critério de conclusão:** endpoint, cliente, enfileiramento Celery e acompanhamento por Polling HTTP foram validados em sessão real do WhatsApp. A operação foi implantada na VPS; a disponibilidade atual depende da reconstrução segura da infraestrutura.
 
 
-#### 2.8 — Implementar callback de conclusão e entrega pelo WhatsApp
+#### 2.8 — Acompanhar a conclusão e entregar pelo WhatsApp
 
 **Passo 6 de 7 — Fechar o ciclo de resposta**
 
-A conclusão de uma tarefa Celery não significa que a figurinha foi entregue. Para o MVP, o worker/backend notificará o gateway por callback HTTP autenticado. Não será necessário introduzir Redis Pub/Sub nesta fase.
+O projeto utiliza Polling HTTP autenticado, não callback. O Gateway consulta `GET /internal/v1/jobs/{job_id}` até receber um estado terminal. Quando o processamento termina, recupera os artefatos pelos endpoints internos autenticados e envia a resposta ao chat de origem.
 
-- [ ] Definir uma rota de callback no gateway Node.js.
-- [ ] Definir o payload com `job_id`, estado, referências dos arquivos gerados e metadados necessários.
-- [ ] Notificar o gateway quando o processamento terminar ou falhar.
-- [ ] Validar a autenticidade do callback e correlacionar a resposta com o job original.
-- [ ] Fazer o gateway recuperar os arquivos em `generated/<job_id>/`.
-- [ ] Enviar a figurinha WebP ao mesmo chat de origem.
-- [ ] Quando aplicável, enviar o áudio OGG/Opus e associá-lo ao sticker conforme o formato suportado pelo Baileys.
-- [ ] Tratar separadamente os estados `processed` e `delivered`.
-- [ ] Tratar falhas de envio mesmo quando o processamento tiver sido concluído.
-- [ ] Confirmar sucesso ao usuário somente após a confirmação do envio pelo gateway.
+- [x] Implementar consulta autenticada do estado do job por Polling HTTP.
+- [x] Retornar metadados das saídas sem expor caminhos privados do Storage.
+- [x] Disponibilizar recuperação autenticada dos artefatos gerados.
+- [x] Enviar a figurinha WebP ao mesmo chat de origem.
+- [x] Enviar sticker e áudio OGG/Opus juntos em uma única mensagem Baileys quando aplicável.
+- [x] Tratar falhas de processamento e não enviar fallback silencioso quando `.make .sound` não possui áudio válido.
+- [ ] Persistir e distinguir formalmente os estados `processed` e `delivered`.
+- [ ] Recuperar acompanhamentos interrompidos após reinicialização do Gateway.
+- [ ] Testar falhas de entrega e reprocessamento sem gerar mensagens duplicadas.
 
-**Critério de conclusão:** o resultado processado retorna ao gateway por callback e é enviado ao chat correto; falhas de entrega são identificadas separadamente das falhas de processamento.
+**Critério de conclusão:** o fluxo de Polling, recuperação dos arquivos e entrega ao chat de origem foi validado em sessão real. O rastreamento durável de entrega e a recuperação após reinicialização continuam no backlog.
 
 #### 2.9 — Validar o fluxo ponta a ponta e cenários concorrentes
 
 **Passo 7 de 7 — Comprovar o comportamento real**
 
-- [ ] Executar o fluxo completo: WhatsApp → Baileys → FastAPI → Supabase → Celery/Redis → worker → callback → Baileys → WhatsApp.
+- [x] Executar o fluxo completo: WhatsApp → Baileys → FastAPI → Supabase → Celery/Redis → worker → Polling HTTP → Baileys → WhatsApp.
 - [x] Validar imagem, áudio e vídeo, incluindo WebP animado e áudio extraído; seis cenários manuais aprovados em sessão real do WhatsApp (18/12/2026).
 - [x] Validar o envio no mesmo chat de origem, incluindo a figurinha sonora em uma única mensagem (18/12/2026).
 - [ ] Testar solicitações simultâneas de diferentes usuários e conversas.
@@ -744,12 +747,12 @@ gateway/                     # Gateway WhatsApp Node.js + Baileys
 
 - O gateway Node.js + Baileys possui conexão real validada e entregou figurinhas WebP estáticas e sonoras ao chat de origem. Em 18/12/2026, seis cenários manuais foram aprovados, incluindo vídeo com áudio enviado como figurinha sonora em uma única mensagem e rejeição de vídeo sem áudio. Recuperação automática após reinicialização e outras validações de confiabilidade permanecem pendentes; o webhook legado continua utilizando a WhatsApp Cloud API.
 - A associação entre uma resposta e a mídia original é armazenada no Redis com TTL de 10 minutos; gravação, recuperação após reinício do processo da API, consumo e exclusão foram validados com Redis Cloud real em 15/12/2026. A expiração automática após os 10 minutos permanece em backlog.
-- O webhook já utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição.
-- A rota de desenvolvimento publica tarefas de imagem, áudio OGG/Opus e vídeo MP4 no Celery e retorna HTTP 202. Os três tipos de mídia foram validados com worker real; o webhook ainda não foi integrado ao fluxo assíncrono.
+- O webhook legado da WhatsApp Cloud API utiliza o Supabase Storage, mas ainda processa a mídia durante a requisição. Esse caminho não é o fluxo Baileys utilizado na implantação de produção.
+- O fluxo Baileys de produção publica tarefas de imagem e vídeo no Celery, acompanha os jobs por Polling HTTP e entrega os resultados ao WhatsApp. Os seis cenários manuais foram aprovados em 18/12/2026.
 - O webhook legado continua processando a mídia de forma síncrona; a migração do armazenamento das associações para Redis foi implementada, mas não transforma o webhook em fluxo Celery.
 - A persistência das associações depende da disponibilidade do Redis. A gravação e leitura do `job-context` foram confirmadas no Redis Cloud real em 16/12/2026, com os cinco campos obrigatórios presentes e TTL restante de 85.799 segundos; a recuperação desse contexto após reinício da API e a expiração automática de `pending-media` ainda estão pendentes.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
-- A configuração das variáveis Supabase nos ambientes de produção permanece pendente.
+- As credenciais Supabase foram configuradas no deploy inicial. Após a rotação de 28/12/2026, a reaplicação e validação dos novos valores no ambiente de produção reconstruído permanecem pendentes.
 - O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento de vídeo e áudio extraído foram validados. A entrega real pelo WhatsApp foi validada para stickers estáticos, animações silenciosas e figurinhas sonoras (sticker + áudio em uma única mensagem) em 18/12/2026.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
