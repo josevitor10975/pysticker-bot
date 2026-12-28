@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="420" height="420" alt="Emblema Sertanejo do PySticker" src="https://github.com/user-attachments/assets/ad3f7c6b-0782-4f5f-b8b7-e67da9869cb9" />
+  <img width="420" height="420" alt="pysticker_bot_logo" src="https://github.com/user-attachments/assets/c2113d67-936f-4cea-af0b-3ba6bd26801b" />
 </p>
 
 <h1 align="center">PySticker Bot</h1>
