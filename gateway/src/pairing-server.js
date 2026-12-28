@@ -146,9 +146,9 @@ export async function startPairingServer({ pairingUiToken, pairingUiPort = 3000 
     logger.info('Interface de pareamento desativada: PAIRING_UI_TOKEN não configurado.');
     return {
       enabled: false,
-      updateQr() {},
-      setConnected() {},
-      async stop() {},
+      updateQr() { },
+      setConnected() { },
+      async stop() { },
     };
   }
 
