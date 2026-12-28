@@ -480,7 +480,7 @@ O script exibiu apenas a presença dos identificadores de origem, sem imprimir s
 
 **Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação desse contexto após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook da WhatsApp Cloud API continua síncrono e separado do fluxo Baileys. O gateway Baileys já acompanha jobs por Polling HTTP e entrega WebP estático; a recuperação após reinício e a entrega de figurinha sonora permanecem pendentes.
 
-**Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. Ainda é necessário comprovar a recuperação após reinício da API. A entrega de WebP estático pelo gateway já foi validada; a recuperação do acompanhamento após reinício e a figurinha sonora permanecem pendentes.
+**Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. A recuperação do contexto após reinício da API e do acompanhamento após reinício do Gateway ainda precisa ser comprovada. A entrega de WebP estático e de figurinha sonora foi validada em sessão real em 18/12/2026.
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
 
 **Passo 4 de 7 — Criar a camada de comunicação**
@@ -551,7 +551,7 @@ O projeto utiliza Polling HTTP autenticado, não callback. O Gateway consulta `G
 - [ ] Testar solicitações simultâneas de diferentes usuários e conversas.
 - [ ] Testar eventos duplicados e garantir que não criem jobs ou envios duplicados.
 - [ ] Testar reinicializações da API, worker e gateway durante o ciclo de vida de um job.
-- [ ] Testar falhas no download, upload, processamento, callback e envio pelo WhatsApp.
+- [ ] Testar falhas no download, upload, processamento, Polling HTTP e envio pelo WhatsApp.
 - [ ] Validar expiração e limpeza dos arquivos temporários no Storage.
 - [ ] Executar a suíte automatizada completa e corrigir regressões.
 - [ ] Registrar evidências da validação e atualizar o resumo do roadmap.
@@ -1107,7 +1107,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 ## Segurança de entrada do Gateway — allowlist e comando explícito
 
-**Implementação e testes unitários registrados na `master` em 18/12/2026.** O descarte de mídias sem comando foi confirmado em sessão real na mesma data. A validação em sessão real da allowlist com grupos autorizados e não autorizados permanece pendente.
+**Implementação e testes unitários registrados na `master` em 18/12/2026.** O descarte de mídias sem comando foi confirmado em sessão real na mesma data. A validação em sessão real da allowlist com grupos autorizados e não autorizados permanece pendente. A implantação inicial em VPS não substitui essa validação específica de segurança.
 
 - `gateway/src/config.js` carrega `AUTHORIZED_GROUPS` como lista de JIDs `@g.us`; lista vazia significa nenhum grupo autorizado.
 - `gateway/src/whatsapp.js` verifica o grupo antes de extrair/baixar mídia e antes de chamar a API Python.
@@ -1134,7 +1134,7 @@ Em 17/12/2026, foi adicionada uma POC isolada no Gateway, sem modificar o fluxo 
 
 A POC utiliza a API nativa do Baileys 7.2.3, `socket.sendMessage(chatJid, { sticker, sound })`. O helper oficial associa o áudio ao sticker e monta a mensagem composta. O caminho nativo não exige construir manualmente o protobuf nem inserir `sound-sha256` no EXIF. O Baileys valida áudio OGG/Opus ou MP4/M4A, tamanho máximo de 1.000.000 bytes e duração máxima de 30 segundos.
 
-**Estado desta entrega:** código e testes de contrato adicionados à `master`; ainda não executados localmente nem enviados a uma sessão real. Portanto, a POC não comprova ainda a reprodução da figurinha sonora no WhatsApp. Consulte as instruções e variáveis de ambiente em [gateway/README.md](gateway/README.md).
+**Estado desta POC isolada:** o experimento permaneceu separado do fluxo principal e seu estado não deve ser confundido com a integração de produção. Posteriormente, o fluxo principal foi integrado e validado em sessão real em 18/12/2026, conforme a seção de validação ponta a ponta acima. Consulte [gateway/README.md](gateway/README.md) para os detalhes do experimento.
 
 ## Validação manual ponta a ponta pelo WhatsApp — 18/12/2026
 
