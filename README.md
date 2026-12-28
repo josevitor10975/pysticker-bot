@@ -283,7 +283,8 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Recuperar o arquivo original do Supabase antes de executar o pipeline atual.
 - [x] Enviar os resultados gerados para `generated/<job_id>/`.
 - [x] Tentar remover os objetos remotos ao final do processamento.
-- [x] Executar a suíte automatizada após a integração e corrigir eventuais regressões: a suíte completa passou com **78 testes aprovados, 0 falhas e 2 warnings em 8,70 segundos**, após a extração do serviço de intake e a inclusão dos testes dedicados de `media_intake.py` (regressão registrada em 12/12/2026).- [ ] Validar o fluxo completo pelo webhook real da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
+- [x] Executar a suíte automatizada após a integração e corrigir eventuais regressões: a suíte completa passou com **78 testes aprovados, 0 falhas e 2 warnings em 8,70 segundos**, após a extração do serviço de intake e a inclusão dos testes dedicados de `media_intake.py` (regressão registrada em 12/12/2026).
+- [ ] Validar o fluxo completo pelo webhook legado da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
 - [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.
 - [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
 - [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
@@ -478,7 +479,7 @@ O script exibiu apenas a presença dos identificadores de origem, sem imprimir s
 - [x] Consultar o TTL da chave e confirmar a configuração de **600 segundos (10 minutos)**.
 - [ ] **Backlog:** aguardar os 600 segundos completos e confirmar que o Redis remove automaticamente a associação expirada.
 
-**Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação desse contexto após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook da WhatsApp Cloud API continua síncrono e separado do fluxo Baileys. O gateway Baileys já acompanha jobs por Polling HTTP e entrega WebP estático; a recuperação após reinício e a entrega de figurinha sonora permanecem pendentes.
+**Limitações ainda abertas:** a leitura do `job-context` no Redis Cloud foi confirmada em 16/12/2026, mas a recuperação desse contexto após reinício da API ainda não foi validada. O teste de TTL de `pending-media` confirmou a configuração de 600 segundos, mas não aguardou a expiração automática. A associação temporária do webhook legado foi migrada para Redis, mas o webhook da WhatsApp Cloud API continua síncrono e separado do fluxo Baileys. O Gateway acompanha jobs por Polling HTTP e entrega stickers estáticos e sonoros; a recuperação do acompanhamento após reinício do Gateway permanece pendente.
 
 **Critério de conclusão:** a persistência e leitura do contexto pelo `job_id` no Redis Cloud estão validadas. A recuperação do contexto após reinício da API e do acompanhamento após reinício do Gateway ainda precisa ser comprovada. A entrega de WebP estático e de figurinha sonora foi validada em sessão real em 18/12/2026.
 #### 2.6 — Implementar o gateway WhatsApp com Baileys
@@ -588,7 +589,7 @@ A aplicação possui a configuração-base do Celery com Redis:
 - O Redis é utilizado como broker das tarefas.
 - O mesmo endereço Redis é utilizado como backend de resultados por padrão.
 - Um backend diferente pode ser definido por `CELERY_RESULT_BACKEND`.
-- O gateway Baileys será um processo Node.js separado; ele não substitui o backend Python nem os workers.
+- O Gateway Baileys é um processo Node.js separado; ele não substitui o backend Python nem os workers.
 - A aplicação Celery fica em `app/celery_app.py`.
 - As configurações são carregadas por variáveis de ambiente em `app/config.py`.
 
@@ -989,7 +990,7 @@ Configurações opcionais no `gateway/.env`:
 
 O endpoint de consulta retorna o estado, a origem da mensagem e metadados públicos das saídas, sem expor caminhos privados do Storage. Para jobs concluídos, `GET /internal/v1/jobs/{job_id}/outputs/{output_id}` permite baixar somente uma saída registrada naquele job, usando Bearer interno. O gateway usa esse endpoint para recuperar `sticker.webp` e enviar a figurinha pelo Baileys; o download e o envio foram validados em sessão real em 16/12/2026.
 
-**Estado da implementação:** o recebimento, o processamento assíncrono, o Polling HTTP, o download autenticado da saída e o envio de sticker WebP estático foram validados em sessão real em 16/12/2026. O acompanhamento do job fica em memória e não é recuperado automaticamente após reinicialização do gateway. A entrega de outros tipos de mídia, a figurinha sonora e os cenários de recuperação permanecem pendentes.
+**Estado desta validação histórica:** em 16/12/2026 foram comprovados o recebimento, o processamento assíncrono, o Polling HTTP, o download autenticado e o envio de sticker WebP estático. A entrega de vídeos silenciosos e figurinhas sonoras foi validada posteriormente, em 18/12/2026, na seção de validação ponta a ponta. O acompanhamento do job permanece em memória e não é recuperado automaticamente após reinicialização do Gateway.
 
 ### Evidência ponta a ponta — Baileys + Polling HTTP
 
@@ -1043,7 +1044,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 
 **Conclusão:** o fluxo de recebimento e processamento está validado com uma sessão real do WhatsApp: Baileys → Gateway Node.js → API Python → Celery/Redis → Supabase Storage, com retorno do estado ao gateway por Polling HTTP até `completed`.
 
-**Limite desta validação histórica:** esta execução anterior comprovou recebimento e processamento até `completed`, mas não incluiu download nem envio do arquivo. A entrega real foi validada em uma execução posterior, documentada na seção `Entrega real de sticker WebP pelo Gateway`. A figurinha sonora e a recuperação automática após reinicialização do gateway continuam pendentes.
+**Limite desta validação histórica:** esta execução comprovou recebimento e processamento até `completed`, mas não incluiu download nem envio do arquivo. A entrega real foi validada em uma execução posterior, documentada na seção `Entrega real de sticker WebP pelo Gateway`. A recuperação automática do acompanhamento após reinicialização do Gateway continua pendente; a entrega sonora foi validada posteriormente em 18/12/2026.
 .
 
 ## Implementação inicial da entrega de sticker pelo Gateway
@@ -1055,7 +1056,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 - O arquivo é recuperado do bucket privado e transmitido como resposta binária, com MIME e nome de arquivo definidos pelo backend.
 - O Gateway baixa a saída `sticker` como `image/webp` e chama `socket.sendMessage` para enviar a figurinha ao `chat_id` original.
 - A API não permite baixar uma saída de outro job nem solicitar caminhos arbitrários.
-- A saída de áudio OGG/Opus pode ser recuperada pelo endpoint, mas ainda não é enviada como figurinha sonora sincronizada.
+- Na implementação inicial desta etapa, a saída de áudio OGG/Opus podia ser recuperada pelo endpoint, mas ainda não era enviada como figurinha sonora sincronizada. Essa limitação foi resolvida e validada no fluxo principal em 18/12/2026.
 
 ## Validação do processamento de vídeo com áudio pelo Gateway
 
@@ -1102,7 +1103,7 @@ O backend reportou dois avisos de depreciação; não houve falhas nos testes.
 | Gateway Node.js | `npm test` | **16 passed, 0 failed** |
 | Backend Python | `python -m pytest -q tests` | **135 passed, 0 failed** |
 
-**Limites da validação:** a entrega real comprovada é de uma figurinha WebP estática gerada a partir de imagem. Não comprova entrega de vídeo, áudio, figurinha sonora sincronizada, processamento concorrente, idempotência nem recuperação automática após reinicialização do gateway ou da API. Esses cenários permanecem no backlog.
+**Limites desta validação específica:** a execução documentada nesta seção comprova a entrega de uma figurinha WebP estática gerada a partir de imagem. A entrega de vídeo silencioso e de figurinha sonora sincronizada foi comprovada posteriormente em seis cenários manuais em 18/12/2026. Processamento concorrente, idempotência e recuperação automática após reinicialização do Gateway ou da API permanecem no backlog.
 
 
 ## Segurança de entrada do Gateway — allowlist e comando explícito
