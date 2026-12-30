@@ -85,240 +85,212 @@ const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#f5f5f5">
+<meta name="theme-color" content="#ececee">
 <title>PySticker Bot — Pareamento</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --ground: #ececee;
+  --paper: #fff;
+  --ink: #18181b;
+  --body: #55555e;
+  --muted: #686871;
+  --line: #d6d6da;
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: #f5f5f5;
-  color: #1d1d1f;
+  background: var(--ground);
+  color: var(--ink);
 }
 * { box-sizing: border-box; }
-body {
-  min-height: 100vh;
-  margin: 0;
-  display: grid;
-  place-items: center;
-  padding: 32px 20px;
-  background: #f5f5f5;
+body { min-height: 100vh; margin: 0; display: flex; flex-direction: column; padding: 32px; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 100% 0, #aee6c2, rgba(174,230,194,.45) 18vmax, transparent 40vmax);
 }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.brand svg { width: 28px; height: 28px; }
 main {
-  width: min(100%, 460px);
-  padding: 42px;
-  border: 1px solid rgba(0,0,0,.055);
-  border-radius: 24px;
-  background: rgba(255,255,255,.98);
-  box-shadow: 0 2px 8px rgba(0,0,0,.025), 0 12px 28px rgba(0,0,0,.045), 0 30px 70px rgba(0,0,0,.075), 0 60px 110px rgba(0,0,0,.035);
-}
-.brand {
-  display: flex;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 400px);
+  align-content: center;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin-bottom: 30px;
+  gap: 112px;
+  padding: 48px 0;
 }
-.brand-mark {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 10px;
-  background: #171717;
-  color: #fff;
-}
-.brand-name {
-  color: #171717;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -.025em;
-}
-h1 {
-  margin: 0;
-  color: #171717;
-  font-size: 30px;
-  font-weight: 500;
-  letter-spacing: -.045em;
-  line-height: 1.2;
-  text-align: center;
-}
-.subtitle {
-  max-width: 310px;
-  margin: 10px auto 0;
-  color: #737373;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.55;
-  text-align: center;
-}
-.status {
+h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+.subtitle { max-width: 36ch; margin: 20px 0 0; color: var(--body); font-size: 17px; line-height: 1.55; }
+ol { margin: 40px 0 0; padding: 0; list-style: none; counter-reset: step; }
+li {
+  counter-increment: step;
   display: flex;
-  min-height: 50px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  margin: 28px 0 16px;
-  padding: 10px 14px;
-  border: 1px solid #e5e5e5;
-  border-radius: 10px;
-  background: #fafafa;
-  color: #525252;
-  font-size: 14px;
-  font-weight: 500;
-  text-align: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.5;
 }
-.status-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: #a3a3a3;
+li::before { content: counter(step); width: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pair { display: flex; flex-direction: column; align-items: center; }
+.sticker {
+  --peel: 40px;
+  width: min(100%, 368px);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 1px 1px rgba(24,24,27,.08)) drop-shadow(0 24px 32px rgba(24,24,27,.10));
+  position: relative;
 }
-.status[data-state="connected"] {
-  border-color: #d4d4d4;
-  background: #f5f5f5;
-  color: #171717;
-}
-.status[data-state="connected"] .status-dot { background: #171717; }
-.qr-stage {
+.face {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  min-height: 300px;
-  padding: 18px;
-  border: 1px solid #e8e8ed;
-  border-radius: 18px;
-  background: linear-gradient(145deg, #f8f8fa, #f1f1f3);
-  box-shadow: inset 0 1px 2px rgba(255,255,255,.9), 0 5px 16px rgba(0,0,0,.035);
+  padding: 28px;
+  border-radius: 36px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--peel)), calc(100% - var(--peel)) 100%, 0 100%);
 }
-.qr-stage[hidden] { display: none; }
+.sticker::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--peel);
+  height: var(--peel);
+  border-radius: 12px 0 0 0;
+  background: linear-gradient(135deg, #f7f7f8 0%, #dcdce0 50%, transparent 50.5%);
+}
 #qr {
-  display: block;
-  max-width: 100%;
   margin: 0;
-  overflow: auto;
-  padding: 13px;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.055);
   background: #fff;
   color: #000;
   font: 8px/8px monospace;
   white-space: pre;
 }
-#hint {
-  margin: 18px 0 0;
-  color: #737373;
-  font-size: 15px;
-  font-weight: 400;
-  line-height: 1.6;
-  text-align: center;
-}
-.steps {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 12px;
-  color: #a3a3a3;
-  font-size: 13px;
-  font-weight: 400;
-  text-align: center;
-}
-.steps span { color: #525252; font-weight: 500; }
-footer {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid #eee;
-  color: #a3a3a3;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.55;
-  text-align: center;
-}
-@media (max-width: 520px) {
-  body { padding: 18px 14px; }
-  main { padding: 32px 22px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.025), 0 14px 34px rgba(0,0,0,.06), 0 36px 76px rgba(0,0,0,.07); }
-  h1 { font-size: 27px; }
-  .qr-stage { min-height: 240px; padding: 10px; }
-  #qr { font-size: 7px; line-height: 7px; }
+.placeholder { width: 100%; height: 100%; border: 2px dashed var(--line); border-radius: 16px; display: grid; place-items: center; }
+.placeholder svg { width: 64px; height: 64px; color: #b4b4bb; }
+[hidden] { display: none !important; }
+.status { display: flex; align-items: center; gap: 10px; margin: 32px 0 0; font-size: 15px; font-weight: 500; }
+.status-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #9a9aa2; }
+[data-state="ready"] .status-dot { background: var(--ink); animation: pulse 2s ease-in-out infinite; }
+[data-state="connected"] .status-dot { background: var(--ink); }
+[data-state="error"] .status-dot { background: transparent; border: 2px solid var(--ink); }
+[data-state="connected"] .placeholder { border: 0; }
+[data-state="connected"] .placeholder svg { width: 112px; height: 112px; color: var(--ink); }
+#hint { max-width: 34ch; min-height: 3em; margin: 8px 0 0; color: var(--body); font-size: 14px; line-height: 1.5; text-align: center; }
+footer { color: var(--muted); font-size: 13px; line-height: 1.5; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+@media (max-width: 860px) {
+  body { padding: 24px 20px; }
+  main { grid-template-columns: minmax(0, 400px); gap: 48px; padding: 40px 0; }
+  h1 { font-size: 36px; }
+  .face { padding: 18px; }
+  footer { text-align: center; }
 }
 </style>
 </head>
 <body>
-<main>
-  <div class="brand" aria-label="PySticker Bot">
-    <span class="brand-mark" aria-hidden="true">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
-        <path d="M7 7.5 12 4l5 3.5v6.2c0 3.1-2.1 5.4-5 6.8-2.9-1.4-5-3.7-5-6.8V7.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        <path d="m9.2 12 1.8 1.8 3.8-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </span>
-    <span class="brand-name">PySticker Bot</span>
-  </div>
+<header class="brand">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#18181b" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 20.5h11a3.25 3.25 0 0 0 0-6.5H9a3.25 3.25 0 0 1 0-6.5h6" stroke-width="2.5"/>
+    <path d="M14 4.5h3.5a3 3 0 0 1 0 6H14Z" fill="#18181b" stroke-width="1.5"/>
+    <path d="M20.5 7.5H22l1-1.2M22 7.5l1 1.2" stroke-width="1"/>
+    <circle cx="17" cy="6.6" r=".9" fill="#fff" stroke="none"/>
+  </svg>
+  PySticker Bot
+</header>
 
-  <h1>Conecte seu WhatsApp</h1>
-  <p class="subtitle">Vincule o número que será utilizado pelo PySticker Bot para receber e transformar suas mídias.</p>
+<main id="app" data-state="waiting">
+  <section>
+    <h1>Conecte seu WhatsApp</h1>
+    <p class="subtitle">Vincule o número que o bot vai usar para receber e transformar suas mídias.</p>
+    <ol aria-label="Como conectar">
+      <li>Abra o WhatsApp no celular</li>
+      <li>Toque em Aparelhos conectados</li>
+      <li>Toque em Conectar aparelho e aponte a câmera para o código</li>
+    </ol>
+  </section>
 
-  <div id="status" class="status" data-state="waiting" role="status" aria-live="polite">
-    <span class="status-dot" aria-hidden="true"></span>
-    <span id="status-text">Aguardando o Gateway...</span>
-  </div>
-
-  <div id="qr-stage" class="qr-stage" hidden>
-    <pre id="qr" aria-label="QR Code de pareamento"></pre>
-  </div>
-
-  <p id="hint">Mantenha esta página aberta. O código aparecerá assim que o Gateway estiver pronto.</p>
-  <div class="steps" aria-label="Instruções de pareamento">
-    <span>WhatsApp</span> / Aparelhos conectados / Conectar aparelho
-  </div>
-
-  <footer>Conexão protegida. Não compartilhe esta página nem suas credenciais de acesso.</footer>
+  <section class="pair">
+    <div class="sticker">
+      <div class="face" id="face">
+        <pre id="qr" role="img" aria-label="QR Code de pareamento" hidden></pre>
+        <div class="placeholder" id="placeholder" aria-hidden="true">
+          <svg id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path id="icon-path" d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+    <p class="status" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-text">Aguardando o Gateway</span>
+    </p>
+    <p id="hint">O código aparece aqui assim que o Gateway estiver pronto.</p>
+  </section>
 </main>
+
+<footer>Não compartilhe esta página nem suas credenciais de acesso.</footer>
+
 <script>
-const statusNode=document.querySelector('#status');
-const statusText=document.querySelector('#status-text');
-const qrStage=document.querySelector('#qr-stage');
-const qrNode=document.querySelector('#qr');
-const hintNode=document.querySelector('#hint');
+const $=(s)=>document.querySelector(s);
+const app=$('#app');
+const face=$('#face');
+const qrNode=$('#qr');
+const placeholder=$('#placeholder');
+const iconPath=$('#icon-path');
+const FRAME='M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4';
+const CHECK='M5 12.5l4.5 4.5L19 7.5';
+let lastQr='';
+
+function fitQr(){
+  if(qrNode.hidden)return;
+  qrNode.style.zoom=1;
+  const space=face.clientWidth-2*parseFloat(getComputedStyle(face).paddingLeft);
+  qrNode.style.zoom=Math.min(space/qrNode.offsetWidth,space/qrNode.offsetHeight);
+}
+
+function render(name,status,hint,qr){
+  app.dataset.state=name;
+  if($('#status-text').textContent!==status)$('#status-text').textContent=status;
+  $('#hint').textContent=hint;
+  qrNode.hidden=!qr;
+  placeholder.hidden=Boolean(qr);
+  iconPath.setAttribute('d',name==='connected'?CHECK:FRAME);
+  if(qr!==lastQr){
+    lastQr=qr;
+    qrNode.innerHTML=qr;
+    fitQr();
+  }
+}
+
 async function refresh(){
   try{
     const response=await fetch('/pairing/status',{cache:'no-store',credentials:'same-origin'});
-    if(!response.ok)throw new Error('Não foi possível consultar o Gateway.');
+    if(!response.ok)throw new Error();
     const state=await response.json();
     if(state.connected){
-      statusNode.dataset.state='connected';
-      statusText.textContent='WhatsApp conectado';
-      qrStage.hidden=true;
-      qrNode.replaceChildren();
-      hintNode.textContent='Pareamento concluído. Seu WhatsApp já está conectado ao PySticker Bot.';
+      render('connected','WhatsApp conectado','Pareamento concluído. Você já pode fechar esta página.','');
     }else if(state.qrHtml){
-      statusNode.dataset.state='ready';
-      statusText.textContent='Aguardando leitura do QR Code';
-      qrStage.hidden=false;
-      qrNode.innerHTML=state.qrHtml;
-      hintNode.textContent='Abra o WhatsApp no celular e escaneie o código exibido acima. O QR Code é atualizado automaticamente.';
+      render('ready','Aguardando a leitura','O código se atualiza sozinho.',state.qrHtml);
     }else{
-      statusNode.dataset.state='waiting';
-      statusText.textContent='Preparando conexão';
-      qrStage.hidden=true;
-      qrNode.replaceChildren();
-      hintNode.textContent='Mantenha esta página aberta. O código aparecerá assim que o Gateway estiver pronto.';
+      render('waiting','Preparando a conexão','O código aparece aqui assim que o Gateway estiver pronto.','');
     }
-  }catch(error){
-    statusNode.dataset.state='error';
-    statusText.textContent=error.message;
-    qrStage.hidden=true;
-    qrNode.replaceChildren();
+  }catch{
+    render('error','Sem resposta do Gateway','Verifique se ele está ativo. Uma nova tentativa é feita automaticamente.','');
   }
+  setTimeout(refresh,1000);
 }
+addEventListener('resize',fitQr);
 refresh();
-setInterval(refresh,1000);
 </script>
 </body>
 </html>`;
