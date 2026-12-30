@@ -93,13 +93,13 @@ const PAGE = `<!doctype html>
 <style>
 :root {
   color-scheme: light;
-  font-family: "Roboto", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: #f5f5f5;
-  color: #171717;
+  color: #1d1d1f;
 }
 * { box-sizing: border-box; }
 body {
@@ -112,11 +112,11 @@ body {
 }
 main {
   width: min(100%, 460px);
-  padding: 36px;
-  border: 1px solid #e5e5e5;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 18px 50px rgba(0,0,0,.055);
+  padding: 42px;
+  border: 1px solid rgba(0,0,0,.055);
+  border-radius: 24px;
+  background: rgba(255,255,255,.98);
+  box-shadow: 0 2px 8px rgba(0,0,0,.025), 0 12px 28px rgba(0,0,0,.045), 0 30px 70px rgba(0,0,0,.075), 0 60px 110px rgba(0,0,0,.035);
 }
 .brand {
   display: flex;
@@ -136,14 +136,14 @@ main {
 }
 .brand-name {
   color: #171717;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: -.025em;
 }
 h1 {
   margin: 0;
   color: #171717;
-  font-size: 27px;
+  font-size: 30px;
   font-weight: 500;
   letter-spacing: -.045em;
   line-height: 1.2;
@@ -153,14 +153,14 @@ h1 {
   max-width: 310px;
   margin: 10px auto 0;
   color: #737373;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.55;
   text-align: center;
 }
 .status {
   display: flex;
-  min-height: 44px;
+  min-height: 50px;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -170,7 +170,7 @@ h1 {
   border-radius: 10px;
   background: #fafafa;
   color: #525252;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-align: center;
 }
@@ -190,11 +190,12 @@ h1 {
 .qr-stage {
   display: grid;
   place-items: center;
-  min-height: 280px;
-  padding: 16px;
-  border: 1px solid #e5e5e5;
-  border-radius: 14px;
-  background: #f5f5f5;
+  min-height: 300px;
+  padding: 18px;
+  border: 1px solid #e8e8ed;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #f8f8fa, #f1f1f3);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.9), 0 5px 16px rgba(0,0,0,.035);
 }
 .qr-stage[hidden] { display: none; }
 #qr {
@@ -202,8 +203,9 @@ h1 {
   max-width: 100%;
   margin: 0;
   overflow: auto;
-  padding: 12px;
-  border-radius: 8px;
+  padding: 13px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.055);
   background: #fff;
   color: #000;
   font: 8px/8px monospace;
@@ -212,9 +214,9 @@ h1 {
 #hint {
   margin: 18px 0 0;
   color: #737373;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.6;
   text-align: center;
 }
 .steps {
@@ -223,7 +225,7 @@ h1 {
   gap: 7px;
   margin-top: 12px;
   color: #a3a3a3;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   text-align: center;
 }
@@ -233,15 +235,15 @@ footer {
   padding-top: 18px;
   border-top: 1px solid #eee;
   color: #a3a3a3;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.55;
   text-align: center;
 }
 @media (max-width: 520px) {
   body { padding: 18px 14px; }
-  main { padding: 28px 20px; border-radius: 16px; }
-  h1 { font-size: 25px; }
+  main { padding: 32px 22px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.025), 0 14px 34px rgba(0,0,0,.06), 0 36px 76px rgba(0,0,0,.07); }
+  h1 { font-size: 27px; }
   .qr-stage { min-height: 240px; padding: 10px; }
   #qr { font-size: 7px; line-height: 7px; }
 }
