@@ -89,33 +89,57 @@ Na reconstrução, não restaure cegamente dados ou volumes da VPS comprometida.
 
 ## Incidente de segurança e recuperação — 28/12/2026
 
-Em 28/12/2026, o monitoramento de abuso da Hostinger sinalizou um processo suspeito executado na VPS antiga, com consumo elevado de CPU. O processo foi identificado no relatório como `.syscache`. A Hostinger suspendeu a VPS e, após a investigação inicial, foi decidido mantê-la offline preventivamente.
+Em 28/12/2026, o monitoramento de abuso da Hostinger sinalizou um processo suspeito executado na VPS, com consumo elevado de CPU. O processo foi identificado no relatório como `.syscache`. A VPS foi suspensa pelo provedor. A origem do processo e o vetor de acesso não foram determinados com as evidências disponibilizadas; não classificar o evento como falso positivo nem atribuir uma família de malware sem evidência.
 
-Até a data desta atualização, as evidências fornecidas pela Hostinger não permitem atribuir com segurança a origem do processo ou confirmar o vetor de acesso. Não descreva o evento como falso positivo nem atribua uma família de malware sem evidência.
+### Estado da recuperação — 30/12/2026
 
-Medidas de contenção e rotação já realizadas:
+<badge>Produção restabelecida</badge>
 
-- VPS antiga mantida desligada/offline.
-- `INTERNAL_API_TOKEN` rotacionado.
-- `PAIRING_UI_TOKEN` rotacionado.
-- Senha e URL de conexão do Redis Cloud alteradas.
-- Segredo do Supabase rotacionado e credenciais antigas removidas; a URL pública do projeto foi mantida como identificador/endpoint, não como segredo.
-- Os novos valores precisam ser aplicados e testados no ambiente reconstruído antes de restabelecer o serviço.
+Conforme atualização informada pelo responsável pelo projeto em 30/12/2026, a recuperação foi concluída operacionalmente na **mesma VPS**, após reinstalação do sistema operacional a partir de uma instalação limpa. Não foi restaurado o sistema de arquivos da instalação suspeita.
 
-### Plano de recuperação
+Medidas reportadas como concluídas:
 
-1. Manter a VPS comprometida desligada e não utilizá-la para hospedar novamente o projeto.
-2. Preservar evidências e registros do incidente para análise e contato com a Hostinger.
-3. Provisionar uma VPS nova ou reinstalada a partir de uma imagem limpa e confiável.
-4. Aplicar atualizações do sistema, configurar usuário administrativo sem login root por senha, autenticação SSH por chave e firewall com política de entrada restritiva.
+- VPS reinstalada com o sistema operacional limpo; a mesma instância da Hostinger foi reutilizada.
+- Credenciais e chaves identificadas no inventário foram rotacionadas.
+- MFA ativado para a conta administrativa.
+- Regras do firewall configuradas.
+- Docker e Dokploy instalados novamente.
+- Variáveis de ambiente de produção configuradas com os novos valores.
+- Os três serviços do Compose — API, worker e Gateway — implantados novamente.
+- PySticker Bot voltou a operar em produção.
+- Interface de pareamento do Gateway voltou a gerar o QR Code e ficou acessível após a implantação da imagem que contém a Pairing UI.
+
+Esta é uma atualização baseada no relato operacional do responsável pelo projeto. Os itens abaixo ainda precisam de evidência de verificação para que o incidente seja considerado formalmente encerrado. O retorno do bot à produção não comprova, por si só, que todas as superfícies administrativas e portas estejam corretamente restritas.
+
+### Pendências de segurança e encerramento
+
+- [ ] Validar de uma rede externa as regras do firewall, incluindo IPv4 e IPv6, e confirmar que somente as portas necessárias estão acessíveis.
+- [ ] Confirmar que SSH aceita somente chave pública e que login por senha e login root direto permanecem desabilitados.
+- [ ] Confirmar que o painel Dokploy não está exposto publicamente sem restrição; MFA deve permanecer ativo.
+- [ ] Confirmar que Redis, API interna e Docker daemon não estão publicados na internet.
+- [ ] Confirmar que os novos segredos estão aplicados nos três serviços e que os valores antigos foram revogados ou deixaram de ser aceitos.
+- [ ] Confirmar que o token de leitura do GHCR, se utilizado, foi rotacionado e tem escopo mínimo.
+- [ ] Confirmar que a sessão Baileys foi pareada novamente e que não houve reutilização de credenciais de sessão da instalação suspeita.
+- [ ] Configurar HTTPS para a interface de pareamento. O endereço temporário `sslip.io` observado durante a recuperação estava sendo acessado por HTTP (“Não seguro”); não transmitir credenciais Basic Auth ou QR de pareamento por HTTP em redes não confiáveis.
+- [ ] Validar os fluxos funcionais do bot em produção: `.make`, `.make .clean`, `.make .silent`, `.make .sound` e rejeição de vídeo sem áudio no modo `.sound`.
+- [ ] Confirmar logs, health checks e reinício dos serviços sem exposição de segredos.
+- [ ] Definir e testar backup e restauração dos volumes persistentes e dados externos necessários.
+- [ ] Registrar a resposta final da Hostinger e qualquer evidência adicional disponível sobre o processo `.syscache`.
+
+### Plano de recuperação — histórico
+
+1. Isolar a instalação suspeita e preservar evidências disponíveis.
+2. Rotacionar credenciais em dispositivo confiável.
+3. Reinstalar o sistema operacional a partir de uma imagem limpa e confiável. **Executado na mesma VPS**, conforme informado em 30/12/2026.
+4. Aplicar atualizações do sistema, configurar usuário administrativo, autenticação SSH por chave e firewall restritivo.
 5. Permitir somente as portas estritamente necessárias. Não expor Redis, API interna ou Docker API à internet.
 6. Instalar Docker e Dokploy a partir de fontes oficiais e revisar a superfície de administração do painel.
-7. Configurar os novos segredos rotacionados no ambiente de implantação; confirmar que os valores antigos não permanecem em serviços, variáveis ou arquivos.
-8. Implantar imagens fixadas por SHA, não depender inicialmente de `latest`.
-9. Criar volumes novos. Não reutilizar automaticamente volumes, sessão Baileys, arquivos de configuração ou backups da máquina comprometida.
+7. Aplicar os novos segredos no ambiente de implantação e confirmar que os valores antigos não permanecem em uso.
+8. Implantar imagens fixadas por SHA quando possível, evitando depender de `latest` durante a recuperação.
+9. Criar volumes de produção limpos e não reutilizar automaticamente dados da instalação suspeita.
 10. Fazer novo pareamento WhatsApp e validar a allowlist de grupos.
 11. Executar health checks, logs e smoke tests dos serviços API, worker e Gateway.
-12. Validar um fluxo real de criação de figurinha antes de considerar o serviço operacional novamente.
+12. Validar um fluxo real de criação de figurinha. **Bot reportado novamente em produção em 30/12/2026.**
 13. Registrar backup/restore, monitoramento, rollback e procedimento de atualização.
 
 ## Verificações operacionais
