@@ -79,7 +79,7 @@ function isAuthorized(request, token) {
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
-const PAGE = \`<!doctype html>
+const PAGE = `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -319,7 +319,7 @@ refresh();
 setInterval(refresh,1000);
 </script>
 </body>
-</html>\`;
+</html>`;
 
 export async function startPairingServer({ pairingUiToken, pairingUiPort = 3000 }, logger) {
   if (!pairingUiToken) {
