@@ -79,38 +79,209 @@ function isAuthorized(request, token) {
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
-const PAGE = `<!doctype html>
+const PAGE = \`<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f5f5f5">
 <title>PySticker Bot — Pareamento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#090909;color:#f5f5f5}
-main{width:min(100%,440px);padding:32px;border:1px solid #292929;border-radius:18px;background:#111;text-align:center}
-h1{margin:0 0 8px;font-size:23px;letter-spacing:-.04em}
-p{margin:0;color:#aaa;line-height:1.55}
-#status{margin:24px 0 16px;color:#ddd;font-size:14px}
-#qr{display:inline-block;max-width:100%;overflow:auto;padding:12px;background:#fff;color:#000;border-radius:8px;font:9px/9px monospace;white-space:pre}
-#qr:empty{display:none}
-#hint{margin-top:18px;font-size:13px}
-footer{margin-top:28px;color:#666;font-size:11px}
+:root {
+  color-scheme: light;
+  font-family: "Roboto", Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #f5f5f5;
+  color: #171717;
+}
+* { box-sizing: border-box; }
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: #f5f5f5;
+}
+main {
+  width: min(100%, 460px);
+  padding: 36px;
+  border: 1px solid #e5e5e5;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(0,0,0,.055);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+.brand-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: #171717;
+  color: #fff;
+}
+.brand-name {
+  color: #171717;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+h1 {
+  margin: 0;
+  color: #171717;
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -.045em;
+  line-height: 1.2;
+  text-align: center;
+}
+.subtitle {
+  max-width: 310px;
+  margin: 10px auto 0;
+  color: #737373;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: center;
+}
+.status {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 28px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #e5e5e5;
+  border-radius: 10px;
+  background: #fafafa;
+  color: #525252;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #a3a3a3;
+}
+.status[data-state="connected"] {
+  border-color: #d4d4d4;
+  background: #f5f5f5;
+  color: #171717;
+}
+.status[data-state="connected"] .status-dot { background: #171717; }
+.qr-stage {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  padding: 16px;
+  border: 1px solid #e5e5e5;
+  border-radius: 14px;
+  background: #f5f5f5;
+}
+.qr-stage[hidden] { display: none; }
+#qr {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  font: 8px/8px monospace;
+  white-space: pre;
+}
+#hint {
+  margin: 18px 0 0;
+  color: #737373;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+  text-align: center;
+}
+.steps {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: #a3a3a3;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: center;
+}
+.steps span { color: #525252; font-weight: 500; }
+footer {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #eee;
+  color: #a3a3a3;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  body { padding: 18px 14px; }
+  main { padding: 28px 20px; border-radius: 16px; }
+  h1 { font-size: 25px; }
+  .qr-stage { min-height: 240px; padding: 10px; }
+  #qr { font-size: 7px; line-height: 7px; }
+}
 </style>
 </head>
 <body>
 <main>
-<h1>PySticker Bot</h1>
-<p>Conecte o número dedicado ao bot pelo WhatsApp.</p>
-<div id="status" role="status" aria-live="polite">Aguardando o Gateway...</div>
-<pre id="qr" aria-label="QR Code de pareamento"></pre>
-<p id="hint">Abra o WhatsApp no celular, acesse Aparelhos conectados e leia o QR Code.</p>
-<footer>Esta página contém uma credencial temporária de autenticação. Não compartilhe.</footer>
+  <div class="brand" aria-label="PySticker Bot">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+        <path d="M7 7.5 12 4l5 3.5v6.2c0 3.1-2.1 5.4-5 6.8-2.9-1.4-5-3.7-5-6.8V7.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="m9.2 12 1.8 1.8 3.8-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    <span class="brand-name">PySticker Bot</span>
+  </div>
+
+  <h1>Conecte seu WhatsApp</h1>
+  <p class="subtitle">Vincule o número que será utilizado pelo PySticker Bot para receber e transformar suas mídias.</p>
+
+  <div id="status" class="status" data-state="waiting" role="status" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span id="status-text">Aguardando o Gateway...</span>
+  </div>
+
+  <div id="qr-stage" class="qr-stage" hidden>
+    <pre id="qr" aria-label="QR Code de pareamento"></pre>
+  </div>
+
+  <p id="hint">Mantenha esta página aberta. O código aparecerá assim que o Gateway estiver pronto.</p>
+  <div class="steps" aria-label="Instruções de pareamento">
+    <span>WhatsApp</span> / Aparelhos conectados / Conectar aparelho
+  </div>
+
+  <footer>Conexão protegida. Não compartilhe esta página nem suas credenciais de acesso.</footer>
 </main>
 <script>
 const statusNode=document.querySelector('#status');
+const statusText=document.querySelector('#status-text');
+const qrStage=document.querySelector('#qr-stage');
 const qrNode=document.querySelector('#qr');
 const hintNode=document.querySelector('#hint');
 async function refresh(){
@@ -119,19 +290,28 @@ async function refresh(){
     if(!response.ok)throw new Error('Não foi possível consultar o Gateway.');
     const state=await response.json();
     if(state.connected){
-      statusNode.textContent='WhatsApp conectado.';
+      statusNode.dataset.state='connected';
+      statusText.textContent='WhatsApp conectado';
+      qrStage.hidden=true;
       qrNode.replaceChildren();
-      hintNode.textContent='Pareamento concluído. Você já pode fechar esta página.';
+      hintNode.textContent='Pareamento concluído. Seu WhatsApp já está conectado ao PySticker Bot.';
     }else if(state.qrHtml){
-      statusNode.textContent='Aguardando leitura do QR Code.';
+      statusNode.dataset.state='ready';
+      statusText.textContent='Aguardando leitura do QR Code';
+      qrStage.hidden=false;
       qrNode.innerHTML=state.qrHtml;
-      hintNode.textContent='WhatsApp → Aparelhos conectados → Conectar aparelho. O código é atualizado automaticamente.';
+      hintNode.textContent='Abra o WhatsApp no celular e escaneie o código exibido acima. O QR Code é atualizado automaticamente.';
     }else{
-      statusNode.textContent='Aguardando o Baileys gerar um QR Code...';
+      statusNode.dataset.state='waiting';
+      statusText.textContent='Preparando conexão';
+      qrStage.hidden=true;
       qrNode.replaceChildren();
+      hintNode.textContent='Mantenha esta página aberta. O código aparecerá assim que o Gateway estiver pronto.';
     }
   }catch(error){
-    statusNode.textContent=error.message;
+    statusNode.dataset.state='error';
+    statusText.textContent=error.message;
+    qrStage.hidden=true;
     qrNode.replaceChildren();
   }
 }
@@ -139,7 +319,7 @@ refresh();
 setInterval(refresh,1000);
 </script>
 </body>
-</html>`;
+</html>\`;
 
 export async function startPairingServer({ pairingUiToken, pairingUiPort = 3000 }, logger) {
   if (!pairingUiToken) {
