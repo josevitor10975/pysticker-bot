@@ -93,7 +93,7 @@ Em 28/12/2026, o monitoramento de abuso da Hostinger sinalizou um processo suspe
 
 ### Estado da recuperação — 30/12/2026
 
-<badge>Produção restabelecida</badge>
+**Estado operacional: produção restabelecida**
 
 Conforme atualização informada pelo responsável pelo projeto em 30/12/2026, a recuperação foi concluída operacionalmente na **mesma VPS**, após reinstalação do sistema operacional a partir de uma instalação limpa. Não foi restaurado o sistema de arquivos da instalação suspeita.
 
