@@ -134,7 +134,7 @@ Em pushes para `master`, as imagens são publicadas no GitHub Container Registry
 
 Pull Requests executam testes e builds, mas não publicam imagens. A publicação usa o `GITHUB_TOKEN` com permissão `packages: write`; não requer PAT próprio. Os testes automatizados não precisam de credenciais reais do WhatsApp, Redis Cloud ou Supabase.
 
-**Entrega contínua:** o GitHub Actions executa os testes e publica as imagens no GHCR. O Dokploy foi configurado para acompanhar o repositório e disparar a implantação a partir de pushes, mas essa etapa é distinta do workflow de CI. O GitHub Actions não acessa diretamente a VPS nem realiza, por si só, o pareamento da sessão Baileys. A implantação inicial foi realizada em uma VPS Hostinger KVM 2. Em 28/12/2026, essa VPS foi retirada do ar preventivamente após um incidente de segurança; portanto, a implantação existiu, mas o serviço não deve ser considerado atualmente disponível. A reconstrução da infraestrutura e a validação do ambiente com as credenciais rotacionadas permanecem pendentes.
+**Entrega contínua:** o GitHub Actions executa os testes e publica as imagens no GHCR. O Dokploy acompanha o repositório e pode disparar implantações a partir de pushes, mas essa etapa é distinta do workflow de CI. O GitHub Actions não acessa diretamente a VPS nem realiza, por si só, o pareamento da sessão Baileys. Após o incidente de segurança de 28/12/2026, o sistema operacional da mesma VPS Hostinger foi reinstalado em ambiente limpo. As credenciais foram rotacionadas, MFA e regras de firewall foram configurados, Docker e Dokploy foram instalados novamente e os três serviços (API, worker e Gateway) voltaram à produção. Em 30/12/2026, o PySticker Bot estava novamente operacional. A causa raiz do processo `.syscache` permanece inconclusiva; consulte [docs/deployment.md](docs/deployment.md) para o histórico e as verificações finais.
 
 ---
 
@@ -148,7 +148,7 @@ O desenvolvimento está organizado em três etapas. Os itens são marcados como 
 | ----------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Etapa 1 — Feedback ao usuário       | Concluída    | Estados de recebimento, processamento, sucesso e falha.                                                                                                                                   |
 | Etapa 2 — Processamento assíncrono  | Em andamento | Pipeline de mídia, Celery/Redis, Supabase Storage e Gateway Baileys implementados e validados nos seis cenários manuais de 18/12/2026. Permanecem pendentes testes de limite, concorrência, idempotência, recuperação e limpeza automática. |
-| Etapa 3 — Confiabilidade e operação | Em andamento | A implantação inicial em VPS Hostinger KVM 2 via Dokploy foi concluída. A VPS foi isolada em 28/12/2026 após incidente de segurança; reconstrução, hardening, restauração e validação da operação ainda estão pendentes. Idempotência, retries, recuperação, limpeza automática e monitoramento também permanecem no backlog. |
+| Etapa 3 — Confiabilidade e operação | Em andamento | A VPS Hostinger foi reinstalada em ambiente limpo após o incidente de 28/12/2026; Docker e Dokploy foram reinstalados e API, worker e Gateway voltaram à produção em 30/12/2026. A recuperação operacional foi concluída; permanecem no backlog melhorias de confiabilidade como idempotência, retries, recuperação, limpeza automática e monitoramento, além das verificações finais de segurança. |
 
 ### Infraestrutura e distribuição
 
@@ -163,12 +163,13 @@ Esta frente é acompanhada separadamente das etapas de confiabilidade funcional:
 - [x] Realizar a implantação inicial pelo Dokploy e validar a comunicação entre API, worker e Gateway.
 - [x] Configurar o domínio de acesso à interface de pareamento do Gateway e validar a sessão WhatsApp.
 - [x] Configurar o gatilho de implantação do Dokploy associado a pushes no repositório.
-- [ ] Reconstruir a VPS em ambiente limpo após o incidente de segurança de 28/12/2026.
-- [ ] Reaplicar e validar as credenciais rotacionadas, allowlists de rede e variáveis de produção.
+- [x] Reconstruir a VPS em ambiente limpo após o incidente de segurança de 28/12/2026 (sistema operacional reinstalado na mesma VPS).
+- [x] Rotacionar e reaplicar as credenciais de produção, ativar MFA e configurar as regras de firewall.
+- [x] Reinstalar Docker e Dokploy e colocar API, worker e Gateway novamente em produção.
 - [ ] Executar smoke tests e validar a persistência da sessão Baileys na nova infraestrutura.
 - [ ] Formalizar health checks pós-deploy, backup/restore e rollback testado.
 
-A implantação inicial em VPS foi concluída; isso não significa disponibilidade atual. A VPS original foi colocada offline preventivamente em 28/12/2026 após um incidente de segurança. Consulte [docs/deployment.md](docs/deployment.md) para o histórico da implantação e o estado atual da recuperação.
+**Estado da implantação:** PySticker Bot voltou à produção em 30/12/2026. A mesma VPS Hostinger foi reinstalada com sistema operacional limpo; credenciais foram rotacionadas, MFA e firewall configurados, Docker e Dokploy reinstalados e os três serviços implantados novamente. A recuperação operacional está concluída. A causa raiz do processo `.syscache` continua inconclusiva e as verificações finais de segurança permanecem documentadas em [docs/deployment.md](docs/deployment.md).
 
 **Estado técnico atual:** os testes anteriores via Postman comprovaram o processamento isolado de imagem, áudio OGG/Opus e vídeo MP4. Em 18/12/2026, seis testes manuais realizados por uma participante externa validaram a integração real pelo WhatsApp: `.make`, `.make .clean`, `.make .silent`, `.make .sound` com áudio, `.make .sound` sem áudio e mídia sem comando. A figurinha sonora foi enviada em uma única mensagem e sua reprodução foi confirmada. As suítes automatizadas registradas anteriormente passaram com `npm test` (**16 testes**) e `python -m pytest -q tests` (**135 testes**) em 16/12/2026; esses números não representam uma nova execução em 18/12. Os registros anteriores permanecem abaixo como histórico. O webhook da WhatsApp Cloud API permanece como implementação legada e não faz parte do fluxo Baileys validado.
 
@@ -267,7 +268,8 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [x] Documentar as variáveis e seus formatos em `.env.example` e no README.
 - [x] Criar testes automatizados para leitura das variáveis e para sua ausência durante a configuração inicial.- [x] Executar `python -m pytest -q`: 19 testes passaram (1 aviso de depreciação emitido por `fastapi/telemetry` via `opentelemetry._logs`).
 - [x] Validar localmente a URL raiz do projeto e uma chave secreta válida no ambiente de desenvolvimento.
-- [x] Configurar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no ambiente de produção da implantação inicial. Após a rotação de credenciais em 28/12/2026, reaplicar e validar os novos valores durante a reconstrução da infraestrutura.
+- [x] Configurar `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no ambiente de produção inicial.
+- [x] Após o incidente, rotacionar o segredo do Supabase e configurar os novos valores no ambiente de produção reconstruído (30/12/2026).
 
 **Implementação do Storage:**
 
@@ -287,12 +289,12 @@ O armazenamento remoto das mídias será feito pelo Supabase Storage. O Redis co
 - [ ] Validar o fluxo completo pelo webhook legado da WhatsApp Cloud API, incluindo envio da figurinha e limpeza dos objetos.
 - [x] Validar pela rota de desenvolvimento o processamento assíncrono de vídeo MP4, geração de WebP animado, extração de áudio e armazenamento dos dois resultados no Supabase Storage.
 - [ ] Validar pelo webhook/WhatsApp a entrega do WebP animado e do áudio OGG/Opus.
-- [ ] Configurar e validar as credenciais Supabase em todos os ambientes de execução.
+- [x] Configurar e validar as credenciais Supabase no ambiente de produção reconstruído (30/12/2026).
 
 A implementação de armazenamento do webhook legado está presente em `app/api/whatsapp_webhook.py` e `app/services/storage_service.py`. Esse caminho da WhatsApp Cloud API continua síncrono: recebe/baixa a mídia, faz upload para o Storage e executa `process_media()` durante o tratamento da mensagem. Ele não representa o fluxo Baileys atualmente validado, que utiliza `POST /internal/v1/media`, Celery/Redis, Polling HTTP e endpoints internos autenticados para recuperar e entregar o WebP.
 
 **MIME Types do bucket:** configuração concluída no Supabase Storage. O bucket privado `pysticker-media` permite `image/*`, `video/mp4` e `audio/ogg`, mantendo o limite de 15 MB por arquivo. O código identifica as saídas `sticker.webp` (`image/webp`) e `audio.ogg` (`audio/ogg`). O processamento assíncrono de vídeo MP4, incluindo geração do WebP animado, extração do áudio e armazenamento dos dois resultados, já foi validado pela rota de desenvolvimento. A validação pelo webhook e a entrega desses arquivos ao WhatsApp continuam pendentes.
-**Nota sobre as credenciais:** as credenciais do Supabase foram utilizadas no ambiente de produção inicial. Após o incidente de segurança de 28/12/2026, as credenciais antigas foram revogadas/rotacionadas; a aplicação dos novos valores no ambiente reconstruído e a validação de API e worker ainda precisam ser concluídas. Os valores reais nunca devem ser versionados.
+**Nota sobre as credenciais:** após o incidente de segurança de 28/12/2026, as credenciais antigas foram rotacionadas e os novos valores foram configurados no ambiente de produção reconstruído em 30/12/2026. Os valores reais nunca devem ser versionados.
 
 **Fluxo atual de armazenamento (WhatsApp Cloud API, síncrono):**
 
@@ -504,7 +506,7 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 
 **Limites conhecidos:** o comando de criação deve estar na legenda da própria mídia; comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado. Os modos `.make .silent` e `.make .sound` estão integrados e foram validados em sessão real.
 
-**Critério de conclusão:** a integração Baileys foi validada em sessão real e posteriormente implantada na VPS. A disponibilidade atual está suspensa enquanto a infraestrutura é reconstruída após o incidente de segurança de 28/12/2026.
+**Critério de conclusão:** a integração Baileys foi validada em sessão real e voltou a operar na VPS reconstruída em 30/12/2026. A produção está restabelecida; verificações finais de segurança e confiabilidade continuam documentadas no checklist de implantação.
 
 #### 2.7 — Integrar o recebimento real ao fluxo Celery
 
@@ -521,7 +523,7 @@ O gateway Node.js independente foi criado em `gateway/`. Ele cuida da sessão Wh
 - [x] Configurar o token compartilhado e comprovar uma chamada real originada pelo gateway (HTTP 202; 16/12/2026).
 - [x] Confirmar, nessa execução, o contexto no Redis e o consumo da tarefa pelo Celery a partir de mídia recebida no WhatsApp; conclusão acompanhada pelo Gateway via Polling HTTP (16/12/2026).
 
-**Critério de conclusão:** endpoint, cliente, enfileiramento Celery e acompanhamento por Polling HTTP foram validados em sessão real do WhatsApp. A operação foi implantada na VPS; a disponibilidade atual depende da reconstrução segura da infraestrutura.
+**Critério de conclusão:** endpoint, cliente, enfileiramento Celery e acompanhamento por Polling HTTP foram validados em sessão real do WhatsApp. A operação foi implantada novamente na VPS reconstruída e voltou à produção em 30/12/2026.
 
 
 #### 2.8 — Acompanhar a conclusão e entregar pelo WhatsApp
@@ -753,7 +755,7 @@ gateway/                     # Gateway WhatsApp Node.js + Baileys
 - O webhook legado continua processando a mídia de forma síncrona; a migração do armazenamento das associações para Redis foi implementada, mas não transforma o webhook em fluxo Celery.
 - A persistência das associações depende da disponibilidade do Redis. A gravação e leitura do `job-context` foram confirmadas no Redis Cloud real em 16/12/2026, com os cinco campos obrigatórios presentes e TTL restante de 85.799 segundos; a recuperação desse contexto após reinício da API e a expiração automática de `pending-media` ainda estão pendentes.
 - Objetos aguardando o comando `.make` podem permanecer no bucket; a limpeza automática de objetos abandonados ainda não foi implementada.
-- As credenciais Supabase foram configuradas no deploy inicial. Após a rotação de 28/12/2026, a reaplicação e validação dos novos valores no ambiente de produção reconstruído permanecem pendentes.
+- As credenciais Supabase foram rotacionadas após o incidente e os novos valores foram configurados no ambiente de produção reconstruído em 30/12/2026.
 - O bucket `pysticker-media` permite `audio/ogg`, `image/*` e `video/mp4`; o processamento e armazenamento de vídeo e áudio extraído foram validados. A entrega real pelo WhatsApp foi validada para stickers estáticos, animações silenciosas e figurinhas sonoras (sticker + áudio em uma única mensagem) em 18/12/2026.
 - O processamento ainda utiliza diretório temporário local para os arquivos baixados e gerados enviados ao WhatsApp.
 - Na integração atual, configure `WHATSAPP_APP_SECRET`; a validação de assinatura é permissiva quando essa variável está vazia, apenas para facilitar testes locais.
