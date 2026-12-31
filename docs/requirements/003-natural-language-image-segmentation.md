@@ -242,6 +242,49 @@ Antes de implementar, avaliar e registrar:
 
 Nenhum modelo, provedor, runtime ou requisito de hardware está aprovado por esta especificação.
 
+### 11.1. Direção técnica preliminar para a POC
+
+**Registro de decisão — 31/12/2026**
+
+A investigação inicial apontou uma combinação coerente para uma prova de conceito isolada:
+
+| Camada | Candidato inicial | Papel |
+| --- | --- | --- |
+| Grounding / visão e linguagem | Qwen3-VL-8B-Instruct | Interpretar a instrução com a imagem e retornar a localização do objeto. |
+| Segmentação | SAM 2.1 Hiera Small | Receber a imagem e a bounding box validada e produzir a máscara. |
+| Runtime de inferência | PyTorch | Executar os modelos no ambiente de inferência. |
+| Hospedagem experimental | RunPod Serverless | Hospedar a inferência fora dos serviços atuais, atrás de uma API HTTP privada. |
+| Orquestração | Celery existente | Disparar e acompanhar o processamento assíncrono sem carregar modelos no Gateway. |
+
+Qwen3-VL-8B-Instruct é o primeiro candidato a avaliar porque oferece capacidades de percepção espacial e grounding 2D compatíveis com a etapa de localização. Seu uso deverá ser validado na prática: a capacidade declarada pelo modelo não garante que toda resposta contenha uma caixa correta ou utilizável. A saída deverá ser validada pelo adaptador, sem confiar cegamente em texto ou coordenadas geradas.
+
+SAM 2.1 Hiera Small é o primeiro candidato para a segmentação por oferecer um ponto inicial menor para medir qualidade, latência e consumo. A seleção não impede comparar outras variantes Hiera caso a qualidade da máscara não seja suficiente.
+
+A combinação acima é uma **hipótese de POC**, não uma decisão de produção. Nenhuma dependência de modelo deve ser adicionada ao projeto principal nesta fase, e nenhum serviço de produção deve ser alterado antes da avaliação isolada.
+
+#### Protocolo mínimo de avaliação
+
+Antes de integrar a POC ao pipeline, preparar um conjunto representativo de aproximadamente 50 imagens, incluindo:
+
+- objetos isolados e fáceis de identificar;
+- múltiplas instâncias ou objetos visualmente semelhantes;
+- objetos parcialmente ocluídos;
+- fundos complexos;
+- contornos finos, pelos e regiões com detalhes delicados.
+
+Registrar, no mínimo:
+
+- acerto do grounding e qualidade da bounding box;
+- capacidade de distinguir instâncias semelhantes;
+- qualidade da máscara final e preservação do objeto;
+- comportamento em casos não localizados ou ambíguos;
+- latência por etapa e latência total;
+- consumo de memória/VRAM e custo estimado por processamento.
+
+A POC deverá exercitar os adaptadores e os contratos normalizados descritos nesta especificação. Os resultados do benchmark determinarão se os candidatos devem ser mantidos, substituídos ou comparados com alternativas. A aprovação para produção exigirá uma decisão posterior, baseada em evidências de qualidade, custo, latência, licença e operação.
+
+---
+
 ## 12. Compatibilidade e impacto
 
 A Smart Selection deverá ser aditiva. O novo comando será reconhecido no Gateway e utilizará o intake interno autenticado e a infraestrutura assíncrona já existentes. O fluxo de inferência será executado no worker Python ou em componentes auxiliares isolados, sem transferir responsabilidades de IA para o Gateway.
