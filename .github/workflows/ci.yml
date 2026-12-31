@@ -145,7 +145,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     timeout-minutes: 5
     steps:
-      - name: Diagnose Dokploy API connection (read-only)
+      - name: Trigger Dokploy deployment
         env:
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
           DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
@@ -159,13 +159,42 @@ jobs:
           fi
 
           DOKPLOY_URL="${DOKPLOY_URL%/}"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
 
-          curl \
+          echo "Triggering Dokploy deployment."
+
+          if ! http_code="$(curl \
             --silent \
             --show-error \
             --connect-timeout 10 \
             --max-time 30 \
-            --output /dev/null \
-            --write-out 'HTTP: %{http_code}\nEffective URL: %{url_effective}\nRedirect URL: %{redirect_url}\n' \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            --request POST \
             --header "x-api-key: ${DOKPLOY_API_KEY}" \
-            "${DOKPLOY_URL}/api/compose.one?composeId=${DOKPLOY_COMPOSE_ID}"
+            --header "Content-Type: application/json" \
+            --data "$(jq -n --arg composeId "${DOKPLOY_COMPOSE_ID}" '{composeId: $composeId}')" \
+            "${DOKPLOY_URL}/api/compose.deploy")"; then
+            echo "::error::Could not complete the request to Dokploy."
+            if [ -s "$response_file" ]; then
+              echo "Response body:"
+              cat "$response_file"
+            fi
+            exit 1
+          fi
+
+          echo "HTTP: ${http_code}"
+          echo "Response body:"
+          if [ -s "$response_file" ]; then
+            cat "$response_file"
+          else
+            echo "(empty)"
+          fi
+
+          if [[ ! "${http_code}" =~ ^2[0-9]{2}$ ]]; then
+            echo "::error::Dokploy deployment request failed with HTTP ${http_code}."
+            exit 1
+          fi
+
+          echo "Dokploy accepted the deployment request."
