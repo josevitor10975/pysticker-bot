@@ -41,15 +41,35 @@ O Gateway só responde a comandos em grupos cadastrados em `AUTHORIZED_GROUPS`. 
 
 As opções são mutuamente exclusivas e usam a sintaxe canônica com ponto. Combinações incompatíveis são rejeitadas. Comandos enviados como resposta/citação a outra mensagem ainda não fazem parte do fluxo validado.
 
-## Feature planejada — Reels públicos do Instagram
+## Backlog de features futuras
 
-Está especificada, mas **ainda não implementada**, a possibilidade de criar figurinhas sonoras a partir de links de Reels públicos do Instagram usando `.make .sound`. O participante enviará, em uma única mensagem textual, o link do Reel seguido do comando. O Gateway terá um caminho de entrada específico para reconhecer essa solicitação, validar a URL e obter a mídia pública por um extrator isolado. Depois da extração, o arquivo seguirá pelo intake autenticado e pelo pipeline atual de vídeo, áudio, Celery e entrega Baileys.
+Esta seção reúne as features planejadas para versões futuras do PySticker Bot. **As duas funcionalidades abaixo ainda não foram implementadas** e não alteram os comandos ou fluxos atualmente validados.
+
+### 1. Figurinhas sonoras a partir de Reels públicos do Instagram
+
+Permitir a criação de figurinhas sonoras a partir de links de Reels públicos do Instagram usando `.make .sound`. O participante enviará, em uma única mensagem textual, o link do Reel seguido do comando. O Gateway terá um caminho de entrada específico para reconhecer a solicitação, validar a URL e obter a mídia pública por um extrator isolado. Depois da extração, o arquivo seguirá pelo intake autenticado e pelo pipeline atual de vídeo, áudio, Celery e entrega Baileys.
 
 O novo caminho de entrada será aditivo e não alterará o fluxo atual de mídia anexada pelo WhatsApp. Os dois caminhos convergirão para o mesmo intake e pipeline; não está previsto um segundo sistema de processamento nem um novo endpoint público. O escopo inicial não inclui Reels privados, conteúdo que exija autenticação ou outras plataformas. A ferramenta de extração ainda não foi escolhida; sua avaliação técnica, incluindo manutenção, licença, segurança e conformidade com as regras da plataforma, deverá ocorrer antes de qualquer implementação.
 
-O fluxo atual de `.make .sound` com vídeos enviados diretamente pelo WhatsApp permanece inalterado e validado. Esta feature está somente no planejamento documental: não foram adicionados código, dependências ou configurações.
+O fluxo atual de `.make .sound` com vídeos enviados diretamente pelo WhatsApp permanece inalterado e validado.
 
 Especificação: [docs/requirements/002-instagram-reels-sound-stickers.md](docs/requirements/002-instagram-reels-sound-stickers.md).
+
+### 2. Segmentação de imagens orientada por linguagem natural
+
+Permitir que o participante indique, em linguagem natural, qual objeto deseja manter na figurinha. A feature será uma evolução do comando `.make .clean`: em vez de remover automaticamente o fundo sem saber qual elemento é o foco, o bot interpretará a instrução e segmentará o objeto solicitado antes de remover o restante da imagem.
+
+Sintaxe planejada:
+
+```text
+.make .select .clean - [Recorta o poodle da imagem]
+```
+
+O Gateway deverá extrair e validar a instrução entre colchetes e encaminhá-la junto com a mídia pelo intake existente. No processamento assíncrono, um modelo multimodal de visão e linguagem (Qwen-VL, como candidato) interpretará a solicitação e localizará o objeto na imagem. A informação visual produzida — por exemplo, uma região delimitadora ou pontos de referência — será encaminhada a um modelo de segmentação (SAM 2, como candidato) para gerar a máscara do objeto. Por fim, o processamento Python aplicará e refinará a máscara, removerá o fundo e produzirá o WebP da figurinha.
+
+Qwen-VL e SAM 2 são candidatos de arquitetura, não dependências já escolhidas ou instaladas. A integração deverá manter os modelos desacoplados do Gateway e permitir avaliar ou substituir os provedores de inferência. Instruções ausentes, objetos não encontrados ou descrições ambíguas deverão resultar em respostas controladas, sem selecionar silenciosamente um objeto incorreto.
+
+O comando atual `.make .clean` continuará oferecendo a remoção automática convencional; a nova sintaxe adicionará a seleção explícita por descrição. Esta feature permanece em planejamento: não foram adicionados código, modelos, dependências ou configurações.
 
 ---
 
