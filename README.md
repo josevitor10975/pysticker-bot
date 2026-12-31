@@ -57,7 +57,7 @@ Especificação: [docs/requirements/002-instagram-reels-sound-stickers.md](docs/
 
 ### 2. Segmentação de imagens orientada por linguagem natural
 
-Permitir que o participante indique, em linguagem natural, qual objeto deseja manter na figurinha. A feature será uma evolução do comando `.make .clean`: em vez de remover automaticamente o fundo sem saber qual elemento é o foco, o bot interpretará a instrução e segmentará o objeto solicitado antes de remover o restante da imagem.
+Permitir que o participante indique, em linguagem natural, qual objeto deseja manter na figurinha. A feature será uma evolução do comando `.make .clean`: em vez de remover automaticamente o fundo sem saber qual elemento é o foco, o bot interpretará a instrução, localizará o objeto solicitado e usará essa localização para gerar sua máscara de segmentação.
 
 Sintaxe planejada:
 
@@ -65,11 +65,13 @@ Sintaxe planejada:
 .make .select .clean - [Recorta o poodle da imagem]
 ```
 
-O Gateway deverá extrair e validar a instrução entre colchetes e encaminhá-la junto com a mídia pelo intake existente. No processamento assíncrono, um modelo multimodal de visão e linguagem (Qwen-VL, como candidato) interpretará a solicitação e localizará o objeto na imagem. A informação visual produzida — por exemplo, uma região delimitadora ou pontos de referência — será encaminhada a um modelo de segmentação (SAM 2, como candidato) para gerar a máscara do objeto. Por fim, o processamento Python aplicará e refinará a máscara, removerá o fundo e produzirá o WebP da figurinha.
+O Gateway deverá extrair e validar a instrução entre colchetes e encaminhá-la junto com a mídia pelo intake existente. No processamento assíncrono, um modelo de visão e linguagem com capacidade de grounding (Qwen-VL é um candidato) interpretará a solicitação e produzirá uma localização espacial, inicialmente uma bounding box. Um adaptador Python validará e converterá as coordenadas para o formato esperado pelo modelo de segmentação (SAM 2 é um candidato), que receberá a imagem original e o prompt espacial para produzir a máscara. O processamento Python aplicará/refinará a máscara e produzirá o WebP com transparência.
 
-Qwen-VL e SAM 2 são candidatos de arquitetura, não dependências já escolhidas ou instaladas. A integração deverá manter os modelos desacoplados do Gateway e permitir avaliar ou substituir os provedores de inferência. Instruções ausentes, objetos não encontrados ou descrições ambíguas deverão resultar em respostas controladas, sem selecionar silenciosamente um objeto incorreto.
+Os modelos e o formato exato de inferência ainda precisam ser avaliados. Qwen-VL e SAM 2 são candidatos, não dependências escolhidas ou instaladas; nem todo modelo multimodal retorna coordenadas de grounding no mesmo formato. A integração deverá manter os provedores desacoplados do Gateway. Instruções ausentes, objetos não encontrados ou descrições ambíguas deverão resultar em respostas controladas, sem selecionar silenciosamente um objeto incorreto.
 
 O comando atual `.make .clean` continuará oferecendo a remoção automática convencional; a nova sintaxe adicionará a seleção explícita por descrição. Esta feature permanece em planejamento: não foram adicionados código, modelos, dependências ou configurações.
+
+Especificação: [docs/requirements/003-natural-language-image-segmentation.md](docs/requirements/003-natural-language-image-segmentation.md).
 
 ---
 
