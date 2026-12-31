@@ -145,7 +145,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     timeout-minutes: 5
     steps:
-      - name: Trigger Dokploy deployment
+      - name: Diagnose Dokploy API connection (read-only)
         env:
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
           DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
@@ -161,13 +161,11 @@ jobs:
           DOKPLOY_URL="${DOKPLOY_URL%/}"
 
           curl \
-            --fail-with-body \
             --silent \
             --show-error \
             --connect-timeout 10 \
             --max-time 30 \
-            --request POST \
+            --output /dev/null \
+            --write-out 'HTTP: %{http_code}\nEffective URL: %{url_effective}\nRedirect URL: %{redirect_url}\n' \
             --header "x-api-key: ${DOKPLOY_API_KEY}" \
-            --header "Content-Type: application/json" \
-            --data "$(jq -n --arg composeId "${DOKPLOY_COMPOSE_ID}" '{composeId: $composeId}')" \
-            "${DOKPLOY_URL}/api/compose.deploy"
+            "${DOKPLOY_URL}/api/compose.one?composeId=${DOKPLOY_COMPOSE_ID}"
