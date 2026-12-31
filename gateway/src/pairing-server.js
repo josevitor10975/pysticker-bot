@@ -112,7 +112,7 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(circle at 100% 0, #aee6c2, rgba(174,230,194,.45) 18vmax, transparent 40vmax);
+  background: radial-gradient(circle at 100% 0, #ffc08a, rgba(255,192,138,.45) 18vmax, transparent 40vmax);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
 .brand svg { width: 28px; height: 28px; }
