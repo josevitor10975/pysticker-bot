@@ -112,10 +112,37 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(circle at 100% 0, #ffc08a, rgba(255,192,138,.45) 18vmax, transparent 40vmax);
+  background: radial-gradient(circle at 100% 0, #8ee6ad, rgba(112,220,151,.38) 18vmax, transparent 40vmax);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.site-header {
+  width: min(100%, 1120px);
+  min-height: 64px;
+  margin: 0 auto;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border: 1px solid rgba(255,255,255,.85);
+  border-radius: 999px;
+  background: rgba(255,255,255,.78);
+  box-shadow: 0 8px 28px rgba(24,24,27,.08), 0 1px 3px rgba(24,24,27,.06), inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .brand svg { width: 28px; height: 28px; }
+.site-nav { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.site-nav a {
+  padding: 9px 13px;
+  border-radius: 999px;
+  color: var(--body);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background .2s ease, color .2s ease;
+}
+.site-nav a:hover, .site-nav a:focus-visible { background: #edf7ef; color: #176b36; outline: none; }
 main {
   flex: 1;
   display: grid;
@@ -189,7 +216,10 @@ footer { color: var(--muted); font-size: 13px; line-height: 1.5; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 @media (max-width: 860px) {
-  body { padding: 24px 20px; }
+  body { padding: 18px 20px; }
+  .site-header { border-radius: 28px; flex-wrap: wrap; justify-content: center; padding: 12px 16px; gap: 8px; }
+  .site-nav { width: 100%; flex-wrap: wrap; gap: 2px; justify-content: center; }
+  .site-nav a { padding: 8px 10px; }
   main { grid-template-columns: minmax(0, 400px); gap: 48px; padding: 40px 0; }
   h1 { font-size: 36px; }
   .face { padding: 18px; }
@@ -198,14 +228,21 @@ footer { color: var(--muted); font-size: 13px; line-height: 1.5; }
 </style>
 </head>
 <body>
-<header class="brand">
-  <svg viewBox="0 0 24 24" fill="none" stroke="#18181b" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 20.5h11a3.25 3.25 0 0 0 0-6.5H9a3.25 3.25 0 0 1 0-6.5h6" stroke-width="2.5"/>
-    <path d="M14 4.5h3.5a3 3 0 0 1 0 6H14Z" fill="#18181b" stroke-width="1.5"/>
-    <path d="M20.5 7.5H22l1-1.2M22 7.5l1 1.2" stroke-width="1"/>
-    <circle cx="17" cy="6.6" r=".9" fill="#fff" stroke="none"/>
-  </svg>
-  PySticker Bot
+<header class="site-header">
+  <a class="brand" href="https://github.com/josevitor10975/pysticker-bot" target="_blank" rel="noopener noreferrer" aria-label="PySticker Bot no GitHub">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#18181b" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 20.5h11a3.25 3.25 0 0 0 0-6.5H9a3.25 3.25 0 0 1 0-6.5h6" stroke-width="2.5"/>
+      <path d="M14 4.5h3.5a3 3 0 0 1 0 6H14Z" fill="#18181b" stroke-width="1.5"/>
+      <path d="M20.5 7.5H22l1-1.2M22 7.5l1 1.2" stroke-width="1"/>
+      <circle cx="17" cy="6.6" r=".9" fill="#fff" stroke="none"/>
+    </svg>
+    <span>PySticker Bot</span>
+  </a>
+  <nav class="site-nav" aria-label="Links do projeto">
+    <a href="https://github.com/josevitor10975/pysticker-bot" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/josevitor10975/pysticker-bot#readme" target="_blank" rel="noopener noreferrer">Documentação</a>
+    <a href="https://github.com/josevitor10975/pysticker-bot/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+  </nav>
 </header>
 
 <main id="app" data-state="waiting">
